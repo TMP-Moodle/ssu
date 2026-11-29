@@ -14,7 +14,9 @@
  * mais toute écriture répond 401.
  */
 
-const REPO = { owner: 'TMP-Moodle', repo: 'ssu', branch: 'main', path: 'sources.json' };
+// Branche de travail : 'essai-admin' pendant les tests, 'main' en production.
+// Le Worker lit et écrit la même branche, pour ne jamais toucher main par erreur.
+const REPO = { owner: 'TMP-Moodle', repo: 'ssu', branch: 'essai-admin', path: 'sources.json' };
 const API = 'https://api.github.com';
 const SESSION_COOKIE = 'tmp_admin';
 const SESSION_MAX_AGE = 8 * 60 * 60; // 8 heures

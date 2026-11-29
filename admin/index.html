@@ -12,6 +12,7 @@
 <header class="topbar">
     <a class="wordmark" href="https://tmp-moodle.github.io/ssu/" target="_blank" rel="noopener"><span class="brand-mark" aria-hidden="true">m.</span> Éditeur de cours</a>
     <span class="state" id="state" data-kind="idle"><span class="state-dot" aria-hidden="true"></span><span id="state-label">Chargement…</span></span>
+    <span class="state" data-kind="dirty" title="Enregistrements vers essai-admin, pas vers main">Mode essai</span>
     <span class="topbar-spacer"></span>
     <button class="btn btn-sm" id="validate-btn" type="button" title="Relancer la validation complète">Vérifier</button>
     <button class="btn btn-sm" id="theme-btn" type="button">☾</button>
@@ -70,6 +71,9 @@
     </form>
     <div class="dialog-body">
         <p id="mode-intro" class="hint"></p>
+        <div class="banner warn">
+            Mode essai — branche <code>essai-admin</code>. Les enregistrements vont sur cette branche, jamais sur <code>main</code>.
+        </div>
         <div id="mode-worker">
             <p>Le Worker d'administration est actif : la connexion se fait avec GitHub et le jeton reste sur le serveur.</p>
             <a class="btn btn-primary" id="login-link" href="/auth/github">Se connecter avec GitHub</a>
