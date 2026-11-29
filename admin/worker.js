@@ -103,10 +103,14 @@ async function saveSession(env, payload) {
 }
 
 async function loadSession(env, request) {
+    // Jeton d'abord (localStorage, insensible au blocage des cookies), cookie en
+    // repli pour les navigateurs qui l'acceptent.
+    const header = request.headers.get('Authorization') || '';
+    const bearer = header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : '';
     const cookie = request.headers.get('Cookie') || '';
     const match = cookie.match(new RegExp(`${SESSION_COOKIE}=([^;]+)`));
-    if (!match) return null;
-    const value = match[1];
+    const value = bearer || (match ? match[1] : '');
+    if (!value) return null;
     if (env.SESSION_STORE && !value.includes('.')) {
         const raw = await env.SESSION_STORE.get('session:' + value);
         if (!raw) return null;
@@ -122,10 +126,13 @@ async function loadSession(env, request) {
 }
 
 async function dropSession(env, request) {
+    const header = request.headers.get('Authorization') || '';
+    const bearer = header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : '';
     const cookie = request.headers.get('Cookie') || '';
     const match = cookie.match(new RegExp(`${SESSION_COOKIE}=([^;]+)`));
-    if (env.SESSION_STORE && match && !match[1].includes('.')) {
-        await env.SESSION_STORE.delete('session:' + match[1]);
+    const value = bearer || (match ? match[1] : '');
+    if (env.SESSION_STORE && value && !value.includes('.')) {
+        await env.SESSION_STORE.delete('session:' + value);
     }
 }
 
@@ -338,12 +345,12 @@ async function handleCallback(request, env) {
         modeSession: sessionValue.includes('.') ? 'cookie autoporteur' : 'kv',
         cookieLength: cookieHeader[0].length,
     });
-    // Le cookie est aussi posé sur la page d'accueil : si l'utilisateur arrive
-    // directement sur / depuis GitHub, il n'a pas besoin de /auth/retour.
-    return new Response(null, {
-        status: 302,
-        headers: { Location: '/auth/retour', 'Set-Cookie': cookieHeader.join(', ') },
-    });
+    // Le jeton de session voyage dans le fragment d'URL (#s=…) : il n'est jamais
+    // envoyé au serveur ni aux journaux, et il ne dépend pas des cookies — que
+    // certains navigateurs ou WebViews refusent silencieusement.
+    const headers = new Headers({ Location: '/#s=' + encodeURIComponent(sessionValue) });
+    for (const cookie of cookieHeader) headers.append('Set-Cookie', cookie);
+    return new Response(null, { status: 302, headers });
 }
 
 async function handleLogout(request, env) {

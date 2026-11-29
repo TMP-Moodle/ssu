@@ -112,6 +112,8 @@ function ueLabel(ue) {
 
 // ---------- chargement ----------
 async function boot() {
+    // Au retour de GitHub, le jeton de session arrive dans le fragment d'URL.
+    Store.adoptSessionFromURL();
     const session = await Store.session();
     renderSession(session);
     const needLogin = (Store.mode === 'worker' && !session.authenticated)
@@ -196,7 +198,10 @@ function renderSession(session) {
     }
     button.onclick = () => {
         if (Store.mode === 'worker' && session.authenticated) {
-            if (confirm('Se déconnecter ?')) location.href = '/auth/logout';
+            if (confirm('Se déconnecter ?')) {
+                Store.clearSession();
+                location.href = '/auth/logout';
+            }
             return;
         }
         openModeDialog();

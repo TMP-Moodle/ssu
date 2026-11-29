@@ -17,6 +17,7 @@ const LOCAL_KEY = {
     drafts: 'tmp-moodle:admin:drafts',
     theme: 'tmp-moodle:admin:theme',
     mode: 'tmp-moodle:admin:mode',
+    session: 'tmp-moodle:admin:session',
 };
 
 // Certains contextes de développement bloquent localStorage (accès refusé).
@@ -63,8 +64,12 @@ function detectMode() {
 }
 
 async function workerFetch(path, options = {}) {
-    const response = await fetch(path, { credentials: 'same-origin', ...options });
-    return response;
+    // Le jeton de session vient du localStorage : les cookies ne sont pas
+    // fiables partout (WebView, navigation privée, anti-tracking).
+    const token = Store.sessionToken;
+    const headers = { ...(options.headers || {}) };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    return fetch(path, { credentials: 'same-origin', ...options, headers });
 }
 
 async function githubFetch(method, body, token) {
@@ -108,6 +113,21 @@ const Store = {
     setMode(mode) {
         Store.mode = mode;
         safeStorage.setItem(LOCAL_KEY.mode, mode);
+    },
+
+    get sessionToken() { return safeStorage.getItem(LOCAL_KEY.session) || ''; },
+
+    /** Récupère le jeton transmis dans le fragment d'URL après connexion. */
+    adoptSessionFromURL() {
+        const match = /[#&]s=([A-Za-z0-9_-]+)/.exec(location.hash || '');
+        if (!match) return false;
+        safeStorage.setItem(LOCAL_KEY.session, match[1]);
+        history.replaceState(null, '', location.pathname + location.search);
+        return true;
+    },
+
+    clearSession() {
+        safeStorage.removeItem(LOCAL_KEY.session);
     },
 
     get token() { return safeStorage.getItem(LOCAL_KEY.token) || ''; },
