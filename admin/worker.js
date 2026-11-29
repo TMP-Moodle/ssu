@@ -240,7 +240,8 @@ async function handleCallback(request, env) {
     const cookie = request.headers.get('Cookie') || '';
     const expected = (cookie.match(new RegExp(`${SESSION_COOKIE}_state=([^;]+)`)) || [])[1];
     if (!code || !state || state !== expected) {
-        return new Response('État OAuth invalide : recommencez la connexion.', { status: 400 });
+        const reason = !code ? 'code manquant' : !state ? 'state manquant' : 'state différent du cookie';
+        return new Response(`État OAuth invalide (${reason}) : recommencez la connexion.`, { status: 400 });
     }
     const tokenResponse = await fetch('https://github.com/login/oauth/access_token', {
         method: 'POST',
@@ -254,7 +255,8 @@ async function handleCallback(request, env) {
     });
     const tokenPayload = await tokenResponse.json();
     if (!tokenPayload.access_token) {
-        return new Response('Connexion GitHub refusée.', { status: 401 });
+        const detail = [tokenPayload.error, tokenPayload.error_description].filter(Boolean).join(' — ');
+        return new Response(`Connexion GitHub refusée${detail ? ' : ' + detail : ''}.`, { status: 401 });
     }
     const userResponse = await fetch(`${API}/user`, {
         headers: { Authorization: `Bearer ${tokenPayload.access_token}`, 'User-Agent': 'tmp-moodle-admin' },
