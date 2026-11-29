@@ -1067,23 +1067,9 @@
               }
             }
           ]
-        },
-        {
-          "numero": "2.4",
-          "nom": "Juste un test",
-          "cours": [
-            {
-              "id": "S3_UE2.4_COURS1",
-              "numero": 1,
-              "nom": "Ceci est un cours",
-              "date": "",
-              "presentiel": false,
-              "visio": false,
-              "information": "Pas encore de ressources"
-            }
-          ]
         }
-      ]
+      ],
+      "ressources": {}
     },
     {
       "numero": 1,
