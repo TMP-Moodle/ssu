@@ -123,6 +123,28 @@ async function dropSession(env, request) {
     }
 }
 
+// ---------- diagnostic ----------
+// Trace temporaire du retour OAuth, consultable sur /api/diag : permet de voir
+// pourquoi une connexion échoue sans accès à la console du navigateur.
+async function trace(env, event, detail) {
+    if (!env.SESSION_STORE) return;
+    const entry = { at: new Date().toISOString(), event, ...detail };
+    try {
+        await env.SESSION_STORE.put('diag:' + Date.now() + ':' + Math.random().toString(36).slice(2, 6),
+            JSON.stringify(entry), { expirationTtl: 3600 });
+    } catch { /* le diagnostic ne doit jamais bloquer */ }
+}
+
+async function readDiag(env) {
+    if (!env.SESSION_STORE) return [];
+    const list = await env.SESSION_STORE.list({ prefix: 'diag:', limit: 40 });
+    const rows = await Promise.all(list.keys.map(async key => {
+        const value = await env.SESSION_STORE.get(key.name);
+        try { return JSON.parse(value); } catch { return null; }
+    }));
+    return rows.filter(Boolean).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+}
+
 // ---------- GitHub ----------
 async function github(env, method, path, body, token) {
     const auth = token || env.GITHUB_TOKEN;
@@ -248,12 +270,19 @@ async function handleCallback(request, env) {
     const referer = request.headers.get('Referer') || '';
     const fromReferer = (referer.match(/[?&]state=([A-Za-z0-9]+)/) || [])[1];
     if (!code) {
+        await trace(env, 'callback', { resultat: 'code manquant', cible: url.searchParams.get('error') || '' });
         return new Response('État OAuth invalide (code manquant) : recommencez la connexion.', { status: 400 });
     }
     if (!state) {
+        await trace(env, 'callback', { resultat: 'state manquant' });
         return new Response('État OAuth invalide (state manquant) : recommencez la connexion.', { status: 400 });
     }
     if (state !== expected && state !== fromReferer) {
+        await trace(env, 'callback', {
+            resultat: 'state non reconnu',
+            cookiePresent: Boolean(expected),
+            viaReferer: state === fromReferer,
+        });
         return new Response('État OAuth invalide (state non reconnu) : recommencez la connexion.', { status: 400 });
     }
     const tokenResponse = await fetch('https://github.com/login/oauth/access_token', {
@@ -275,7 +304,10 @@ async function handleCallback(request, env) {
         headers: { Authorization: `Bearer ${tokenPayload.access_token}`, 'User-Agent': 'tmp-moodle-admin' },
     });
     const user = await userResponse.json();
-    if (!user?.login) return new Response('Compte GitHub illisible.', { status: 401 });
+    if (!user?.login) {
+        await trace(env, 'user', { resultat: 'illisible', status: userResponse.status });
+        return new Response('Compte GitHub illisible.', { status: 401 });
+    }
     if (env.ALLOWED_GITHUB_USER) {
         const allowed = env.ALLOWED_GITHUB_USER.split(',').map(name => name.trim().toLowerCase()).filter(Boolean);
         if (allowed.length && !allowed.includes(user.login.toLowerCase())) {
@@ -290,6 +322,7 @@ async function handleCallback(request, env) {
         token: tokenPayload.access_token,
         exp: Math.floor(Date.now() / 1000) + SESSION_MAX_AGE,
     });
+    await trace(env, 'callback', { resultat: 'succès', login: user.login });
     return redirect('/auth/retour', {
         'Set-Cookie': [
             `${SESSION_COOKIE}=${sessionValue}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_MAX_AGE}`,
@@ -339,6 +372,7 @@ export default {
         if (url.pathname === '/auth/retour') return redirect('/');
         if (url.pathname === '/auth/logout') return handleLogout(request, env);
         if (url.pathname === '/api/session') return handleSession(request, env);
+        if (url.pathname === '/api/diag') return json({ events: await readDiag(env) });
         if (url.pathname === '/api/sources') {
             if (request.method === 'GET') return handleSourcesGet(env);
             if (request.method === 'PUT') return handleSourcesPut(request, env);
