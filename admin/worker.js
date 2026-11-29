@@ -182,27 +182,6 @@ async function github(env, method, path, body, token) {
     return { status: response.status, payload };
 }
 
-async function readSources(env, { fresh = false } = {}) {
-    if (!fresh && cache.text && Date.now() - cache.at < CACHE_TTL_MS) return cache;
-    // Lecture publique : le dépôt est public, raw.githubusercontent.com évite de
-    // dépendre d'un jeton avant la connexion de l'administrateur.
-    const raw = await fetch(
-        `https://raw.githubusercontent.com/${REPO.owner}/${REPO.repo}/${REPO.branch}/${REPO.path}?t=${Date.now()}`,
-        { headers: { 'User-Agent': 'tmp-moodle-admin' } },
-    );
-    if (raw.status !== 200) throw new Error(`Lecture de sources.json impossible (${raw.status})`);
-    const text = await raw.text();
-    // Le sha reste indispensable pour l'écriture : on le demande à l'API.
-    let sha = null;
-    if (env.GITHUB_TOKEN) {
-        const meta = await github(env, 'GET',
-            `/repos/${REPO.owner}/${REPO.repo}/contents/${REPO.path}?ref=${REPO.branch}`);
-        if (meta.status === 200) sha = meta.payload.sha;
-    }
-    cache = { text, sha, updatedAt: new Date().toISOString(), at: Date.now() };
-    return cache;
-}
-
 // ---------- routes ----------
 async function handleSession(request, env) {
     const session = await loadSession(env, request);
@@ -210,22 +189,73 @@ async function handleSession(request, env) {
 }
 
 async function handleSourcesGet(env) {
+    // Source de vérité : le KV. Aucune lecture GitHub, donc aucun quota ni cache
+    // CDN susceptible de renvoyer un état périmé.
+    if (!env.SESSION_STORE) return json({ error: 'KV non lié' }, 500);
     try {
-        const { text, sha, updatedAt } = await readSources(env);
-        return json({ text, sha, updatedAt });
+        const text = await env.SESSION_STORE.get('sources');
+        if (!text) return json({ error: 'aucun contenu publié' }, 404);
+        const updatedAt = await env.SESSION_STORE.get('updated');
+        return json({ text, sha: await empreinte(text), updatedAt });
     } catch (error) {
-        return json({ error: error.message }, 502);
+        return json({ error: String(error) }, 502);
+    }
+}
+
+// Empreinte courte : sert au client à détecter qu'une version plus récente existe.
+async function empreinte(texte) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texte));
+    return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 20);
+}
+
+async function handleSourcesPut(request, env) {
+    const session = await loadSession(env, request);
+    if (!session) return json({ error: 'authentification requise' }, 401);
+    let body;
+    try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
+    const { text } = body || {};
+    if (typeof text !== 'string' || !text.trim()) return json({ error: 'contenu manquant' }, 400);
+    // Refuse un texte doublement encodé (« Ã© » au lieu de « é ») : le corriger
+    // silencieusement masquerait un bug côté navigateur.
+    const suspicious = (text.match(/[\u00c3\u00c2][\u0080-\u00bf]/g) || []).length;
+    if (suspicious > 0) {
+        await trace(env, 'encodage', { resultat: 'refusé', occurrences: suspicious });
+        return json({ error: 'encodage', message: 'Le contenu reçu semble mal encodé. Rechargez la page puis réessayez.' }, 422);
+    }
+    try { JSON.parse(text); } catch { return json({ error: 'contenu JSON invalide' }, 400); }
+    if (!env.SESSION_STORE) return json({ error: 'KV non lié' }, 500);
+
+    try {
+        // Écriture atomique d'une seule clé : pas de commit concurrent possible.
+        await env.SESSION_STORE.put('sources', text);
+        await env.SESSION_STORE.put('updated', new Date().toISOString());
+    } catch (error) {
+        await trace(env, 'kv', { resultat: 'écriture sources impossible', detail: String(error) });
+        return json({ error: 'écriture KV impossible' }, 502);
+    }
+    cache = { text, sha: await empreinte(text), updatedAt: new Date().toISOString(), at: Date.now() };
+    await trace(env, 'kv', { resultat: 'sources publiées', octets: text.length, par: session.login });
+    return json({ sha: cache.sha, updatedAt: cache.updatedAt });
+}
+
+/** Lit le bandeau depuis le KV : une seule lecture, un seul état cohérent. */
+async function handleMetaGet(env) {
+    if (!env.SESSION_STORE) return json({ error: 'KV non lié' }, 500);
+    try {
+        const [textes, verification] = await Promise.all([
+            env.SESSION_STORE.get('textes'), env.SESSION_STORE.get('verification'),
+        ]);
+        if (!textes || !verification) return json({ error: 'contenu incomplet' }, 404);
+        return json({ textes: JSON.parse(textes), verification: JSON.parse(verification) });
+    } catch (error) {
+        return json({ error: String(error) }, 502);
     }
 }
 
 /**
- * Met à jour le bandeau de disponibilité.
- *
- * body : { source?: 'tmp'|'ssu', verification?: {date, heure} }
- *
- * Une seule scriture de fichier par action, et celle-ci part toujours de la
- * version réellement présente sur la branche (relue juste avant le commit) :
- * deux clics rapprochés ne peuvent donc plus se réécraser l'un l'autre.
+ * Écrit le bandeau. body : { source?: 'tmp'|'ssu', verification?: {date, heure} }
+ * Chaque clé du KV est écrite une seule fois, atomiquement : deux clics
+ * rapprochés ne peuvent pas se réécraser l'un l'autre.
  */
 async function handleMetaPut(request, env) {
     const session = await loadSession(env, request);
@@ -249,159 +279,33 @@ async function handleMetaPut(request, env) {
     if (source === undefined && verification === undefined) {
         return json({ error: 'rien à mettre à jour' }, 400);
     }
+    if (!env.SESSION_STORE) return json({ error: 'KV non lié' }, 500);
 
-    const lire = async (chemin) => {
-        const r = await github(env, 'GET',
-            `/repos/${REPO.owner}/${REPO.repo}/contents/${chemin}?ref=${REPO.branch}`, null, session.token);
-        if (r.status !== 200) throw new Error(`${chemin} : GitHub ${r.status}`);
-        return { contenu: JSON.parse(decodeBase64Content(r.payload.content)), sha: r.payload.sha };
-    };
-    const ecrire = async (chemin, valeur, message, sha) => {
-        const r = await github(env, 'PUT', `/repos/${REPO.owner}/${REPO.repo}/contents/${chemin}`, {
-            message,
-            content: encodeBase64Content(JSON.stringify(valeur, null, 2) + '\n'),
-            sha,
-            branch: REPO.branch,
-            committer: {
-                name: session.login ? `${session.login} (admin TMP)` : 'admin TMP',
-                email: 'admin@korch.app',
-            },
-        }, session.token);
-        if (r.status !== 200 && r.status !== 201) throw new Error(`${chemin} : GitHub ${r.status}`);
-        return r.payload;
-    };
-
+    const titre = source === undefined ? null
+        : source === 'ssu' ? 'TMP Moodle sera bientôt mis à jour.' : 'TMP Moodle est à jour avec Moodle SSU';
     try {
         const resultats = {};
+        if (titre !== null) {
+            // Les textes sont relus puis modifiés : le reste du fichier est préservé.
+            const brut = await env.SESSION_STORE.get('textes');
+            const textes = brut ? JSON.parse(brut) : { messages: {} };
+            if (!textes.messages) textes.messages = {};
+            textes.messages.disponibilite_titre = titre;
+            await env.SESSION_STORE.put('textes', JSON.stringify(textes, null, 2) + String.fromCharCode(10));
+            resultats.textes = true;
+        }
         if (verification !== undefined) {
-            const { sha } = await lire(META_FILES.verification);
-            const commit = await ecrire(META_FILES.verification, verification,
-                `Vérification du ${verification.date} à ${verification.heure}`, sha);
-            resultats.verification = { commit: commit.commit.sha };
-            if (env.SESSION_STORE) {
-                await env.SESSION_STORE.put('preview:verification',
-                    JSON.stringify(verification, null, 2) + '\n');
-            }
+            await env.SESSION_STORE.put('verification', JSON.stringify(verification, null, 2) + String.fromCharCode(10));
+            resultats.verification = true;
         }
-        if (source !== undefined) {
-            // textes.json est relu au moment même de l'écriture : la seule clé
-            // modifiée est le titre du bandeau, le reste vient du dépôt.
-            const { contenu, sha } = await lire(META_FILES.textes);
-            if (!contenu.messages) contenu.messages = {};
-            contenu.messages.disponibilite_titre = source === 'ssu'
-                ? 'TMP Moodle sera bientôt mis à jour.'
-                : 'TMP Moodle est à jour avec Moodle SSU';
-            const commit = await ecrire(META_FILES.textes, contenu,
-                source === 'ssu'
-                    ? 'Bandeau : annonce Moodle SSU en avance'
-                    : 'Bandeau : TMP Moodle à jour', sha);
-            resultats.textes = { commit: commit.commit.sha };
-            if (env.SESSION_STORE) {
-                await env.SESSION_STORE.put('preview:textes',
-                    JSON.stringify(contenu, null, 2) + '\n');
-            }
-        }
-        metaCache = { valeur: null, at: 0 };
+        await env.SESSION_STORE.put('updated', new Date().toISOString());
+        await trace(env, 'bandeau', { resultat: 'écrit', source: source ?? null,
+                                      verification: verification ?? null, par: session.login });
         return json(resultats);
     } catch (error) {
-        await trace(env, 'meta', { resultat: 'échec', detail: String(error) });
+        await trace(env, 'bandeau', { resultat: 'échec', detail: String(error) });
         return json({ error: String(error) }, 502);
     }
-}
-
-// Lecture du bandeau : renvoie l'état courant + la valeur à afficher.
-// Cache court côté Worker : deux lectures rapprochées renvoient le même état.
-// raw.githubusercontent.com est proscrit ici : ses caches CDN se désynchronisent
-// (mesuré : deux réponses contradictoires à 20 s d'intervalle), ce qui faisait
-// « revenir » le bandeau à son ancienne valeur au rechargement.
-let metaCache = { valeur: null, at: 0 };
-const META_TTL_MS = 10 * 1000;
-
-async function handleMetaGet(env, request) {
-    if (metaCache.valeur && Date.now() - metaCache.at < META_TTL_MS) {
-        return json(metaCache.valeur);
-    }
-    // Lecture via l'API Contents (jamais raw : ses caches CDN se désynchronisent).
-    // On utilise la session de l'administrateur quand elle existe, sinon une
-    // requête anonyme — limitée à 60/heure, d'où le cache de 10 s ci-dessus.
-    const session = await loadSession(env, request);
-    const lire = async (chemin) => {
-        const r = await github(env, 'GET',
-            `/repos/${REPO.owner}/${REPO.repo}/contents/${chemin}?ref=${REPO.branch}`,
-            null, session ? session.token : null);
-        if (r.status !== 200) throw new Error(`${chemin} : GitHub ${r.status}`);
-        return JSON.parse(decodeBase64Content(r.payload.content));
-    };
-    try {
-        const [verification, textes] = await Promise.all([
-            lire(META_FILES.verification), lire(META_FILES.textes),
-        ]);
-        metaCache = { valeur: { verification, textes }, at: Date.now() };
-        return json(metaCache.valeur);
-    } catch (error) {
-        return json({ error: String(error) }, 502);
-    }
-}
-
-async function handleSourcesPut(request, env) {
-    const session = await loadSession(env, request);
-    if (!session) return json({ error: 'authentification requise' }, 401);
-    let body;
-    try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
-    const { text, message } = body || {};
-    if (typeof text !== 'string' || !text.trim()) return json({ error: 'contenu manquant' }, 400);
-    // Refuse un texte doublement encodé (« Ã© » au lieu de « é ») : le corriger
-    // silencieusement masquerait un bug côté navigateur.
-    const suspicious = (text.match(/[\u00c3\u00c2][\u0080-\u00bf]/g) || []).length;
-    if (suspicious > 0) {
-        await trace(env, 'encodage', { resultat: 'refusé', occurrences: suspicious });
-        return json({ error: 'encodage', message: 'Le contenu reçu semble mal encodé. Rechargez la page puis réessayez.' }, 422);
-    }
-    // Le sha est toujours relu juste avant l'écriture : la version affichée au
-    // client ne sert qu'à détecter un conflit, jamais à autoriser un écrasement.
-    const current = await github(env, 'GET',
-        `/repos/${REPO.owner}/${REPO.repo}/contents/${REPO.path}?ref=${REPO.branch}`, null, session.token);
-    if (current.status !== 200) {
-        return json({ error: `Lecture GitHub ${current.status}` }, 502);
-    }
-    const sha = body.sha || current.payload.sha;
-    if (sha !== current.payload.sha) {
-        return json({ error: 'sources.json a changé entre-temps' }, 409);
-    }
-    // Garde-fou : refuser un contenu qui n'est pas du JSON valide.
-    try { JSON.parse(text); } catch { return json({ error: 'contenu JSON invalide' }, 400); }
-
-    const response = await github(env, 'PUT', `/repos/${REPO.owner}/${REPO.repo}/contents/${REPO.path}`, {
-        message: (message || 'Mise à jour de sources.json').slice(0, 200),
-        content: encodeBase64Content(text),
-        sha,
-        branch: REPO.branch,
-        committer: {
-            name: session.login ? `${session.login} (admin TMP)` : 'admin TMP',
-            email: 'admin@korch.app',
-        },
-    }, session.token);
-    if (response.status === 409 || response.status === 422) {
-        return json({ error: 'sources.json a changé entre-temps' }, 409);
-    }
-    if (response.status !== 200 && response.status !== 201) {
-        return json({ error: `GitHub PUT ${response.status}`, detail: response.payload }, 502);
-    }
-    cache = { text, sha: response.payload.content.sha, updatedAt: new Date().toISOString(), at: Date.now() };
-    // Publication immédiate pour la préversion : Git d'abord (source de vérité),
-    // KV ensuite. Un échec KV n'annule pas le commit, il est seulement tracé.
-    if (env.SESSION_STORE) {
-        try {
-            // Détecte un double encodage UTF-8 -> latin-1 (« Ã© » au lieu de « é »).
-            const doubleEncode = (text.match(/[\u00c3\u00c2][\u0080-\u00bf]/g) || []).length;
-            await trace(env, 'encodage', { resultat: doubleEncode ? 'double encodage' : 'ok', occurrences: doubleEncode });
-            await env.SESSION_STORE.put('preview:sources', text);
-            await env.SESSION_STORE.put('preview:updated', new Date().toISOString());
-        } catch (error) {
-            await trace(env, 'kv', { resultat: 'publication préversion impossible', detail: String(error) });
-        }
-    }
-    return json({ sha: response.payload.content.sha, commit: response.payload.commit.sha });
 }
 
 async function handleLogin(request, env) {
@@ -545,7 +449,7 @@ export default {
         if (url.pathname === '/api/session') return handleSession(request, env);
         if (url.pathname === '/api/diag') return json({ events: await readDiag(env) });
         if (url.pathname === '/api/meta') {
-            if (request.method === 'GET') return handleMetaGet(env, request);
+            if (request.method === 'GET') return handleMetaGet(env);
             if (request.method === 'PUT') return handleMetaPut(request, env);
             return json({ error: 'méthode non autorisée' }, 405);
         }

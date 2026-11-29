@@ -271,7 +271,29 @@ document.addEventListener('click', event => {
     if (event.target.closest('#seg-tmp')) return void ecrireBandeau('tmp');
     if (event.target.closest('#seg-ssu')) return void ecrireBandeau('ssu');
     if (event.target.closest('#dispo-refresh')) return void actualiserHeure();
+    if (event.target.closest('#export-kv')) return void exporter();
 });
+
+// Instantané téléchargeable : sans Git dans le chemin d'écriture, c'est la seule
+// copie de secours accessible en un clic.
+async function exporter() {
+    try {
+        const [sources, meta] = await Promise.all([Store.load(), Store.meta()]);
+        const paquet = {
+            exporte_le: new Date().toISOString(),
+            sources: JSON.parse(sources.text),
+            textes: meta.textes,
+            derniere_verification: meta.verification,
+        };
+        const blob = new Blob([JSON.stringify(paquet, null, 2)], { type: 'application/json' });
+        const lien = el('a', { href: URL.createObjectURL(blob) });
+        lien.download = `tmp-moodle-${new Date().toISOString().slice(0, 10)}.json`;
+        lien.click();
+        setTimeout(() => URL.revokeObjectURL(lien.href), 4000);
+    } catch (error) {
+        alert('Export impossible : ' + error.message);
+    }
+}
 
 async function loadFromGitHub(session) {
     setState('busy', 'Chargement…');
@@ -867,11 +889,11 @@ $('#confirm-save').addEventListener('click', async () => {
         $('#diff-dialog').close();
         refreshDirty();
         renderAll();
-        setState('saved', `Enregistré sur essai-admin · ${String(result.commit || '').slice(0, 7) || 'ok'}`);
-        state.save.status = `Enregistré à ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} sur essai-admin. Visible sur tmpx.korch.app ; le site public ne change pas.`;
+        setState('saved', 'Enregistré · publié');
+        state.save.status = `Enregistré à ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}. Visible immédiatement sur le site.`;
         $('#save-status').textContent = state.save.status;
         const banner = el('div', { class: 'banner ok' },
-            `sources.json commité sur essai-admin (${String(result.commit || '').slice(0, 7) || 'ok'}). `,
+            'Contenu enregistré. ',
             'Rechargez tmpx.korch.app pour voir le résultat. Le site public et main restent inchangés.');
         $('#content').prepend(banner);
         setTimeout(() => banner.remove(), 12000);
@@ -884,7 +906,7 @@ $('#confirm-save').addEventListener('click', async () => {
         }
         button.disabled = false;
     } finally {
-        button.textContent = 'Enregistrer sur la branche d\'essai';
+        button.textContent = 'Enregistrer et publier';
     }
 });
 

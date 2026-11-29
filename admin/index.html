@@ -12,7 +12,7 @@
 <header class="topbar">
     <a class="wordmark" href="https://tmp-moodle.github.io/ssu/" target="_blank" rel="noopener"><span class="brand-mark" aria-hidden="true">m.</span> Éditeur de cours</a>
     <span class="state" id="state" data-kind="idle"><span class="state-dot" aria-hidden="true"></span><span id="state-label">Chargement…</span></span>
-    <span class="state" data-kind="dirty" title="Enregistrements vers essai-admin, pas vers main">Mode essai</span>
+    <button type="button" class="ghost" id="export-kv" title="Télécharge un instantané du contenu publié (sources, textes, vérification)">Exporter</button>
     <div class="segmented" id="dispo" role="group" aria-label="Source affichée par le bandeau du site">
         <span class="segmented-label" id="dispo-label">Source&nbsp;:</span>
         <button class="seg-btn" id="seg-tmp" type="button" aria-pressed="true">TMP Moodle</button>
@@ -78,7 +78,7 @@
     <div class="dialog-body">
         <p id="mode-intro" class="hint"></p>
         <div class="banner warn">
-            Mode essai — branche <code>essai-admin</code>. Les enregistrements vont sur cette branche, jamais sur <code>main</code>.
+            Les enregistrements sont publiés immédiatement. Le dépôt GitHub n'est plus modifié.
         </div>
         <div id="mode-worker">
             <p>Le Worker d'administration est actif : la connexion se fait avec GitHub et le jeton reste sur le serveur.</p>
