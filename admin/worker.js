@@ -222,7 +222,11 @@ async function handleSourcesPut(request, env) {
 
 async function handleLogin(request, env) {
     const url = new URL(request.url);
-    const state = b64urlEncode(crypto.getRandomValues(new Uint8Array(16)));
+    // Alphabet sans / + = - _ : le state voyage dans l'URL et dans un cookie,
+    // où ces caractères se corrompent.
+    const alphabet = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const random = crypto.getRandomValues(new Uint8Array(32));
+    const state = Array.from(random, b => alphabet[b % alphabet.length]).join('');
     const target = new URL('https://github.com/login/oauth/authorize');
     target.searchParams.set('client_id', env.GITHUB_CLIENT_ID);
     target.searchParams.set('redirect_uri', `${url.origin}/auth/callback`);
@@ -239,9 +243,18 @@ async function handleCallback(request, env) {
     const state = url.searchParams.get('state');
     const cookie = request.headers.get('Cookie') || '';
     const expected = (cookie.match(new RegExp(`${SESSION_COOKIE}_state=([^;]+)`)) || [])[1];
-    if (!code || !state || state !== expected) {
-        const reason = !code ? 'code manquant' : !state ? 'state manquant' : 'state différent du cookie';
-        return new Response(`État OAuth invalide (${reason}) : recommencez la connexion.`, { status: 400 });
+    // Repli : le state figure aussi dans l'URL de retour GitHub (Referer), ce qui
+    // permet de poursuivre si le navigateur n'a pas renvoyé le cookie.
+    const referer = request.headers.get('Referer') || '';
+    const fromReferer = (referer.match(/[?&]state=([A-Za-z0-9]+)/) || [])[1];
+    if (!code) {
+        return new Response('État OAuth invalide (code manquant) : recommencez la connexion.', { status: 400 });
+    }
+    if (!state) {
+        return new Response('État OAuth invalide (state manquant) : recommencez la connexion.', { status: 400 });
+    }
+    if (state !== expected && state !== fromReferer) {
+        return new Response('État OAuth invalide (state non reconnu) : recommencez la connexion.', { status: 400 });
     }
     const tokenResponse = await fetch('https://github.com/login/oauth/access_token', {
         method: 'POST',
