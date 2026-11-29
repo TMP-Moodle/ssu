@@ -100,17 +100,22 @@ async function github(env, method, path, body, token) {
 
 async function readSources(env, { fresh = false } = {}) {
     if (!fresh && cache.text && Date.now() - cache.at < CACHE_TTL_MS) return cache;
-    const response = await github(env, 'GET',
-        `/repos/${REPO.owner}/${REPO.repo}/contents/${REPO.path}?ref=${REPO.branch}`);
-    if (response.status !== 200) {
-        throw new Error(`GitHub GET ${response.status}`);
+    // Lecture publique : le dépôt est public, raw.githubusercontent.com évite de
+    // dépendre d'un jeton avant la connexion de l'administrateur.
+    const raw = await fetch(
+        `https://raw.githubusercontent.com/${REPO.owner}/${REPO.repo}/${REPO.branch}/${REPO.path}?t=${Date.now()}`,
+        { headers: { 'User-Agent': 'tmp-moodle-admin' } },
+    );
+    if (raw.status !== 200) throw new Error(`Lecture de sources.json impossible (${raw.status})`);
+    const text = await raw.text();
+    // Le sha reste indispensable pour l'écriture : on le demande à l'API.
+    let sha = null;
+    if (env.GITHUB_TOKEN) {
+        const meta = await github(env, 'GET',
+            `/repos/${REPO.owner}/${REPO.repo}/contents/${REPO.path}?ref=${REPO.branch}`);
+        if (meta.status === 200) sha = meta.payload.sha;
     }
-    cache = {
-        text: decodeBase64Content(response.payload.content),
-        sha: response.payload.sha,
-        updatedAt: new Date().toISOString(),
-        at: Date.now(),
-    };
+    cache = { text, sha, updatedAt: new Date().toISOString(), at: Date.now() };
     return cache;
 }
 
@@ -134,9 +139,19 @@ async function handleSourcesPut(request, env) {
     if (!session) return json({ error: 'authentification requise' }, 401);
     let body;
     try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
-    const { text, sha, message } = body || {};
+    const { text, message } = body || {};
     if (typeof text !== 'string' || !text.trim()) return json({ error: 'contenu manquant' }, 400);
-    if (typeof sha !== 'string' || !sha) return json({ error: 'sha manquant' }, 400);
+    // Le sha est toujours relu juste avant l'écriture : la version affichée au
+    // client ne sert qu'à détecter un conflit, jamais à autoriser un écrasement.
+    const current = await github(env, 'GET',
+        `/repos/${REPO.owner}/${REPO.repo}/contents/${REPO.path}?ref=${REPO.branch}`, null, session.token);
+    if (current.status !== 200) {
+        return json({ error: `Lecture GitHub ${current.status}` }, 502);
+    }
+    const sha = body.sha || current.payload.sha;
+    if (sha !== current.payload.sha) {
+        return json({ error: 'sources.json a changé entre-temps' }, 409);
+    }
     // Garde-fou : refuser un contenu qui n'est pas du JSON valide.
     try { JSON.parse(text); } catch { return json({ error: 'contenu JSON invalide' }, 400); }
 
