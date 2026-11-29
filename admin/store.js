@@ -31,10 +31,12 @@ const memoryStorage = (() => {
 })();
 
 const safeStorage = (() => {
+    // Exception de navigation privée, iframe restreinte ou stockage bloqué.
+    // On garde un stockage mémoire : l'interface reste utilisable pour la session.
     try {
-        const probe = 'tmp-moodle:admin:probe';
-        window.safeStorage.setItem(probe, '1');
-        window.safeStorage.removeItem(probe);
+        if (typeof window.localStorage !== 'object' || window.localStorage === null) {
+            throw new Error('localStorage indisponible');
+        }
         return window.localStorage;
     } catch {
         return memoryStorage;
