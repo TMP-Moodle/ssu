@@ -1067,6 +1067,22 @@
               }
             }
           ]
+        },
+        {
+          "numero": "2.4",
+          "nom": "Cette ue n'existe pas",
+          "cours": [
+            {
+              "id": "S3_UE2.4_COURS1",
+              "numero": 1,
+              "nom": "Ce cours n'existe pas",
+              "date": "",
+              "presentiel": false,
+              "visio": false,
+              "information": "",
+              "ressources": {}
+            }
+          ]
         }
       ]
     },
