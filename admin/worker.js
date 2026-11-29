@@ -328,12 +328,21 @@ async function handleCallback(request, env) {
         token: tokenPayload.access_token,
         exp: Math.floor(Date.now() / 1000) + SESSION_MAX_AGE,
     });
-    await trace(env, 'callback', { resultat: 'succès', login: user.login });
-    return redirect('/auth/retour', {
-        'Set-Cookie': [
-            `${SESSION_COOKIE}=${sessionValue}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_MAX_AGE}`,
-            `${SESSION_COOKIE}_state=; Path=/; HttpOnly; Secure; Max-Age=0`,
-        ],
+    const cookieHeader = [
+        `${SESSION_COOKIE}=${sessionValue}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_MAX_AGE}`,
+        `${SESSION_COOKIE}_state=; Path=/; HttpOnly; Secure; Max-Age=0`,
+    ];
+    await trace(env, 'callback', {
+        resultat: 'succès',
+        login: user.login,
+        modeSession: sessionValue.includes('.') ? 'cookie autoporteur' : 'kv',
+        cookieLength: cookieHeader[0].length,
+    });
+    // Le cookie est aussi posé sur la page d'accueil : si l'utilisateur arrive
+    // directement sur / depuis GitHub, il n'a pas besoin de /auth/retour.
+    return new Response(null, {
+        status: 302,
+        headers: { Location: '/auth/retour', 'Set-Cookie': cookieHeader.join(', ') },
     });
 }
 
