@@ -61,7 +61,7 @@
     "date_hybride": "En présentiel / visio le {date}"
   },
   "messages": {
-    "disponibilite_titre": "TMP Moodle est à jour avec Moodle SSU",
+    "disponibilite_titre": "TMP Moodle sera bientÃ´t mis Ã  jour.",
     "derniere_verification": "Dernière vérification le {date} à {heure}.",
     "chargement": "Chargement des cours…",
     "chargement_persistant": "Si le chargement se prolonge, vous pouvez consulter la",
