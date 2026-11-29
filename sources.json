@@ -1079,13 +1079,11 @@
               "date": "",
               "presentiel": false,
               "visio": false,
-              "information": "Pas encore de ressources",
-              "ressources": {}
+              "information": "Pas encore de ressources"
             }
           ]
         }
-      ],
-      "ressources": {}
+      ]
     },
     {
       "numero": 1,

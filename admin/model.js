@@ -233,7 +233,8 @@ function normalize(data) {
             nom: ue.nom,
             cours: (ue.cours || []).map(course => normalizeCourse(course)),
         }));
-        if (semester.ressources !== undefined) sem.ressources = normalizeResources(semester.ressources);
+        const semesterResources = normalizeResources(semester.ressources);
+        if (semesterResources && Object.keys(semesterResources).length) sem.ressources = semesterResources;
         if (semester.champs !== undefined) sem.champs = semester.champs;
         out.semestres.push(sem);
     }
@@ -250,12 +251,15 @@ function normalizeCourse(course) {
     if (course.presentiel !== undefined) out.presentiel = Boolean(course.presentiel);
     if (course.visio !== undefined) out.visio = Boolean(course.visio);
     if (course.information !== undefined) out.information = course.information;
-    if (course.ressources !== undefined) out.ressources = normalizeResources(course.ressources);
+    const courseResources = normalizeResources(course.ressources);
+    // Un objet ressources vide fait échouer le générateur du site : on l'omette.
+    if (courseResources && Object.keys(courseResources).length) out.ressources = courseResources;
     if (course.champs !== undefined) out.champs = course.champs;
     return out;
 }
 
 function normalizeResources(resources) {
+    if (!resources || typeof resources !== 'object' || Array.isArray(resources)) return undefined;
     const out = {};
     for (const key of ALLOWED_RESOURCES) {
         const value = resources[key];
@@ -368,7 +372,6 @@ const Model = {
             presentiel: false,
             visio: false,
             information: '',
-            ressources: {},
         };
     },
 };

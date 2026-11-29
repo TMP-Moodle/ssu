@@ -360,7 +360,8 @@ function renderSemester(semester) {
     frag.appendChild(el('p', { class: 'hint' },
         'Ressources communes au semestre : elles s\'affichent dans la rubrique « Autres semestres » du site, à côté du semestre.'));
 
-    const resources = semester.ressources || (semester.ressources = {});
+    // Pas d'objet créé à l'affichage : un ressources vide casserait le générateur.
+    const resources = semester.ressources || {};
     frag.appendChild(renderVideoGroup(resources, 'videos', 'Enregistrements du semestre', true));
     frag.appendChild(renderVideoGroup(resources, 'videos_anterieures', 'Enregistrements de l\'année précédente', false));
     frag.appendChild(renderPdfGroup(resources, 'pdf', 'Dossier ou PDF du semestre'));
@@ -472,7 +473,7 @@ function renderCourse(semester, ue, course) {
     frag.appendChild(el('section', { class: 'block' }, el('h3', {}, 'Séance'), seance));
 
     // --- ressources ---
-    const resources = course.ressources || (course.ressources = {});
+    const resources = course.ressources || {};
     frag.appendChild(renderVideoGroup(resources, 'videos', 'Enregistrements de cette année', true));
     frag.appendChild(renderVideoGroup(resources, 'videos_anterieures', 'Enregistrements de l\'année précédente', false));
     frag.appendChild(renderPdfGroup(resources, 'pdf', 'PDF de cette année'));
