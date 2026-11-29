@@ -72,8 +72,8 @@ async function workerFetch(path, options = {}) {
     return fetch(path, { credentials: 'same-origin', ...options, headers });
 }
 
-async function githubFetch(method, body, token) {
-    const url = `https://api.github.com/repos/${REPO.owner}/${REPO.repo}/contents/${REPO.path}`;
+async function githubFetch(method, body, token, chemin = REPO.path) {
+    const url = `https://api.github.com/repos/${REPO.owner}/${REPO.repo}/contents/${chemin}`;
     const response = await fetch(url, {
         method,
         headers: {
@@ -191,6 +191,59 @@ const Store = {
             if (/HTTP 409|sha/i.test(error.message)) throw new ConflictError('sources.json a changé sur GitHub depuis votre chargement.');
             throw error;
         }
+    },
+
+    // ---------- bandeau de disponibilité ----------
+    /** Lit derniere-verification.json et textes.json (via le Worker en mode worker). */
+    async meta() {
+        if (Store.mode === 'worker') {
+            const response = await workerFetch('/api/meta');
+            if (!response.ok) throw new Error(`Bandeau : HTTP ${response.status}`);
+            const payload = await response.json();
+            if (payload.error) throw new Error(payload.error);
+            return payload;
+        }
+        if (!Store.token) throw new AuthError('Jeton GitHub requis.');
+        const lire = async chemin => {
+            const payload = await githubFetch('GET', null, Store.token, chemin);
+            return JSON.parse(decodeBase64(payload.content));
+        };
+        return {
+            verification: await lire('derniere-verification.json'),
+            textes: await lire('textes.json'),
+        };
+    },
+
+    /** Écrit le bandeau : { verification } et/ou { textes }. */
+    async metaSave(corps, message) {
+        if (Store.mode === 'worker') {
+            const response = await workerFetch('/api/meta', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(corps),
+            });
+            if (response.status === 401) throw new AuthError('Session expirée : reconnectez-vous.');
+            if (!response.ok) {
+                const detail = await response.text().catch(() => '');
+                throw new Error(`Refusé (${response.status}) ${detail.slice(0, 160)}`);
+            }
+            return response.json();
+        }
+        if (!Store.token) throw new AuthError('Jeton GitHub requis.');
+        const resultats = {};
+        for (const [cle, valeur] of Object.entries(corps)) {
+            const chemin = cle === 'verification' ? 'derniere-verification.json' : 'textes.json';
+            const courant = await githubFetch('GET', null, Store.token, chemin);
+            const contenu = JSON.stringify(valeur, null, 2) + '\n';
+            const payload = await githubFetch('PUT', {
+                message: message || `Met à jour ${chemin}`,
+                content: encodeBase64(contenu),
+                sha: courant.sha,
+                branch: REPO.branch,
+            }, Store.token, chemin);
+            resultats[cle] = { commit: payload.commit.sha };
+        }
+        return resultats;
     },
 
     // ---------- brouillons locaux ----------

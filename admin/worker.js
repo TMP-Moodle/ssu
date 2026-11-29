@@ -17,6 +17,8 @@
 // Branche de travail : 'essai-admin' pendant les tests, 'main' en production.
 // Le Worker lit et écrit la même branche, pour ne jamais toucher main par erreur.
 const REPO = { owner: 'TMP-Moodle', repo: 'ssu', branch: 'essai-admin', path: 'sources.json' };
+// Fichiers annexes éditables depuis l'administration (bandeau de disponibilité).
+const META_FILES = { verification: 'derniere-verification.json', textes: 'textes.json' };
 const API = 'https://api.github.com';
 const SESSION_COOKIE = 'tmp_admin';
 const SESSION_MAX_AGE = 8 * 60 * 60; // 8 heures
@@ -211,6 +213,88 @@ async function handleSourcesGet(env) {
         return json({ text, sha, updatedAt });
     } catch (error) {
         return json({ error: error.message }, 502);
+    }
+}
+
+/**
+ * Met à jour derniere-verification.json ou textes.json.
+ * body : { verification?: {date, heure}, textes?: objet textes complet }
+ * Git d'abord (source de vérité), KV ensuite pour la préversion.
+ */
+async function handleMetaPut(request, env) {
+    const session = await loadSession(env, request);
+    if (!session) return json({ error: 'authentification requise' }, 401);
+    let body;
+    try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
+    const cibles = Object.keys(META_FILES).filter(key => body && body[key] !== undefined);
+    if (!cibles.length) return json({ error: 'rien à mettre à jour' }, 400);
+
+    const resultats = {};
+    for (const cle of cibles) {
+        const chemin = META_FILES[cle];
+        const valeur = body[cle];
+        const contenu = JSON.stringify(valeur, null, 2) + '\n';
+        // contrôle minimal selon le fichier
+        if (cle === 'verification') {
+            if (typeof valeur?.date !== 'string' || typeof valeur?.heure !== 'string') {
+                return json({ error: 'date et heure requises' }, 400);
+            }
+            if (!/^\d{2}\/\d{2}\/\d{4}$/.test(valeur.date)) {
+                return json({ error: 'date attendue au format JJ/MM/AAAA' }, 400);
+            }
+        } else if (cle === 'textes') {
+            if (!valeur || typeof valeur !== 'object' || !valeur.messages) {
+                return json({ error: 'textes incomplets' }, 400);
+            }
+        }
+        const courant = await github(env, 'GET',
+            `/repos/${REPO.owner}/${REPO.repo}/contents/${chemin}?ref=${REPO.branch}`, null, session.token);
+        if (courant.status !== 200) {
+            return json({ error: `lecture ${chemin} : GitHub ${courant.status}` }, 502);
+        }
+        const commit = await github(env, 'PUT', `/repos/${REPO.owner}/${REPO.repo}/contents/${chemin}`, {
+            message: cle === 'verification'
+                ? `Vérification du ${valeur.date} à ${valeur.heure}`
+                : 'Met à jour le bandeau de disponibilité',
+            content: encodeBase64Content(contenu),
+            sha: courant.payload.sha,
+            branch: REPO.branch,
+            committer: {
+                name: session.login ? `${session.login} (admin TMP)` : 'admin TMP',
+                email: 'admin@korch.app',
+            },
+        }, session.token);
+        if (commit.status !== 200 && commit.status !== 201) {
+            return json({ error: `écriture ${chemin} : GitHub ${commit.status}` }, 502);
+        }
+        resultats[cle] = { commit: commit.payload.commit.sha, sha: commit.payload.content.sha };
+        if (env.SESSION_STORE) {
+            try {
+                await env.SESSION_STORE.put(`preview:${cle === 'verification' ? 'verification' : 'textes'}`, contenu);
+            } catch (error) {
+                await trace(env, 'kv', { resultat: 'meta non publiée', detail: String(error) });
+            }
+        }
+    }
+    return json(resultats);
+}
+
+// Lecture du bandeau : renvoie l'état courant + la valeur à afficher.
+async function handleMetaGet(env) {
+    const lire = async (chemin) => {
+        const r = await fetch(
+            `https://raw.githubusercontent.com/${REPO.owner}/${REPO.repo}/${REPO.branch}/${chemin}?t=${Date.now()}`,
+            { headers: { 'User-Agent': 'tmp-moodle-admin' } });
+        if (r.status !== 200) throw new Error(`${chemin} : HTTP ${r.status}`);
+        return JSON.parse(await r.text());
+    };
+    try {
+        const [verification, textes] = await Promise.all([
+            lire(META_FILES.verification), lire(META_FILES.textes),
+        ]);
+        return json({ verification, textes });
+    } catch (error) {
+        return json({ error: String(error) }, 502);
     }
 }
 
@@ -415,6 +499,11 @@ export default {
         if (url.pathname === '/auth/logout') return handleLogout(request, env);
         if (url.pathname === '/api/session') return handleSession(request, env);
         if (url.pathname === '/api/diag') return json({ events: await readDiag(env) });
+        if (url.pathname === '/api/meta') {
+            if (request.method === 'GET') return handleMetaGet(env);
+            if (request.method === 'PUT') return handleMetaPut(request, env);
+            return json({ error: 'méthode non autorisée' }, 405);
+        }
         if (url.pathname === '/api/preview') {
             const text = env.SESSION_STORE ? await env.SESSION_STORE.get('preview:sources') : null;
             const at = env.SESSION_STORE ? await env.SESSION_STORE.get('preview:updated') : null;

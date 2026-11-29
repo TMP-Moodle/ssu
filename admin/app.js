@@ -113,6 +113,24 @@ function ueLabel(ue) {
 }
 
 // ---------- chargement ----------
+// Boutons du bandeau : chaque action enregistre un état complet, sans ambiguïté.
+document.addEventListener('click', event => {
+    const cible = event.target.closest('#avail-now, #avail-soon, #avail-reset');
+    if (!cible) return;
+    const meta = state.meta || {};
+    const verif = cible.id === 'avail-now' ? maintenant() : (meta.verification || maintenant());
+    const textes = JSON.parse(JSON.stringify(meta.textes || {}));
+    if (!textes.messages) textes.messages = {};
+    if (cible.id === 'avail-soon') {
+        textes.messages.disponibilite_titre = AVIS_EN_AVANCE;
+        enregistrerBandeau({ verification: verif, textes }, 'Moodle SSU en avance');
+        return;
+    }
+    textes.messages.disponibilite_titre = ETAT_AJOUR;
+    enregistrerBandeau({ verification: verif, textes },
+        cible.id === 'avail-now' ? 'vérifié à l\'instant' : 'état à jour rétabli');
+});
+
 async function boot() {
     // Au retour de GitHub, le jeton de session arrive dans le fragment d'URL.
     Store.adoptSessionFromURL();
@@ -168,6 +186,67 @@ function showLocked(session, justReturned = false) {
     $('#savebar').hidden = true;
 }
 
+// ---------- bandeau de disponibilité ----------
+const AVIS_EN_AVANCE = 'TMP Moodle sera bientôt mis à jour.';
+const ETAT_AJOUR = 'TMP Moodle est à jour avec Moodle SSU';
+
+async function chargerBandeau() {
+    try {
+        const r = await Store.meta();
+        state.meta = r;
+        renderBandeau();
+    } catch (error) {
+        $('#avail-state').textContent = 'Bandeau indisponible : ' + error.message;
+    }
+}
+
+function renderBandeau() {
+    const node = $('#avail-state');
+    if (!node) return;
+    const meta = state.meta || {};
+    const titre = meta.textes?.messages?.disponibilite_titre || '';
+    const verif = meta.verification;
+    const enAvance = titre && titre !== ETAT_AJOUR;
+    if (enAvance) {
+        node.textContent = `Actuellement : « ${titre} »`;
+    } else if (verif) {
+        node.textContent = `Actuellement : à jour, vérifié le ${verif.date} à ${verif.heure}`;
+    } else {
+        node.textContent = 'Actuellement : état inconnu';
+    }
+}
+
+function maintenant() {
+    const parts = new Intl.DateTimeFormat('fr-FR', {
+        timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', year: 'numeric',
+        hour: '2-digit', minute: '2-digit', hour12: false,
+    }).formatToParts(new Date()).reduce((acc, p) => ({ ...acc, [p.type]: p.value }), {});
+    return {
+        date: `${parts.day}/${parts.month}/${parts.year}`,
+        heure: `${parts.hour}h${parts.minute}`,
+    };
+}
+
+async function enregistrerBandeau(corps, message) {
+    const boutons = ['#avail-now', '#avail-soon', '#avail-reset'].map(id => $(id));
+    boutons.forEach(b => { b.disabled = true; });
+    try {
+        await Store.metaSave(corps, message);
+        await chargerBandeau();
+        flash(`Bandeau mis à jour : ${message}. Visible sur le site après republication.`);
+    } catch (error) {
+        alert('Mise à jour impossible : ' + error.message);
+    } finally {
+        boutons.forEach(b => { b.disabled = false; });
+    }
+}
+
+function flash(texte) {
+    const banner = el('div', { class: 'banner ok' }, texte);
+    $('#content').prepend(banner);
+    setTimeout(() => banner.remove(), 8000);
+}
+
 async function loadFromGitHub(session) {
     setState('busy', 'Chargement…');
     try {
@@ -182,6 +261,7 @@ async function loadFromGitHub(session) {
         restoreSelection();
         renderAll();
         renderDrafts();
+        chargerBandeau();
         if (updatedAt) {
             setState('saved', `À jour · ${new Date(updatedAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}`);
         }

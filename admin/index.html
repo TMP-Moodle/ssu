@@ -25,6 +25,19 @@
             <button class="btn btn-sm" id="add-semester-btn" type="button">+ Semestre</button>
             <button class="btn btn-sm btn-ghost" id="export-btn" type="button" title="Télécharger sources.json">Exporter</button>
         </div>
+        <div class="availability-panel" id="availability-panel">
+            <h2>Bandeau de disponibilité</h2>
+            <p class="avail-state" id="avail-state">Chargement…</p>
+            <button class="btn btn-sm" id="avail-now" type="button" title="Inscrire la date et l'heure actuelle comme dernière vérification">
+                Vérifié à l'instant
+            </button>
+            <button class="btn btn-sm" id="avail-soon" type="button" title="Les cours du Moodle SSU seront bientôt récupérés">
+                SSU en avance
+            </button>
+            <button class="btn btn-sm btn-ghost" id="avail-reset" type="button" title="Revenir au message de vérification habituel">
+                Rétablir « à jour »
+            </button>
+        </div>
         <h2>Arborescence</h2>
         <div id="tree"><p class="empty-note">Chargement…</p></div>
         <hr class="sidebar-sep">
