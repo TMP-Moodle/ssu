@@ -219,7 +219,11 @@ function renderTree() {
     const semesters = [...state.data.semestres].sort((a, b) => b.numero - a.numero);
     for (const semester of semesters) {
         const block = el('div', { class: 'tree-semester' },
-            el('span', {}, `Semestre ${semester.numero}`),
+            el('button', {
+                class: 'btn btn-sm btn-ghost', type: 'button', style: 'justify-content:flex-start;flex:1;text-align:left',
+                title: 'Ressources communes du semestre',
+                onclick: () => select({ kind: 'semester', semester: semester.numero }),
+            }, `Semestre ${semester.numero}`),
             el('button', {
                 class: 'btn btn-sm btn-ghost', type: 'button', title: 'Ajouter une UE à ce semestre',
                 onclick: event => { event.stopPropagation(); addUe(semester.numero); },
@@ -312,8 +316,28 @@ function renderContent() {
     const resolved = state.selection && resolveSelection(state.selection);
     if (resolved?.course) content.appendChild(renderCourse(resolved.semester, resolved.ue, resolved.course));
     else if (resolved?.ue) content.appendChild(renderUe(resolved.semester, resolved.ue));
+    else if (resolved?.semester) content.appendChild(renderSemester(resolved.semester));
     else content.appendChild(el('p', { class: 'hint' }, 'Choisissez un cours dans l\'arborescence, ou ajoutez une UE.'));
     window.scrollTo({ top: scroll });
+}
+
+function renderSemester(semester) {
+    const frag = document.createDocumentFragment();
+    frag.appendChild(el('div', { class: 'content-head' },
+        el('h1', {}, `Semestre ${semester.numero}`),
+        el('span', { class: 'crumb' }, `${(semester.ues || []).length} UE`)));
+    frag.appendChild(el('p', { class: 'hint' },
+        'Ressources communes au semestre : elles s\'affichent dans la rubrique « Autres semestres » du site, à côté du semestre.'));
+
+    const resources = semester.ressources || (semester.ressources = {});
+    frag.appendChild(renderVideoGroup(resources, 'videos', 'Enregistrements du semestre', true));
+    frag.appendChild(renderVideoGroup(resources, 'videos_anterieures', 'Enregistrements de l\'année précédente', false));
+    frag.appendChild(renderPdfGroup(resources, 'pdf', 'Dossier ou PDF du semestre'));
+    frag.appendChild(renderPdfGroup(resources, 'pdf_anterieur', 'Dossier ou PDF de l\'année précédente'));
+
+    frag.appendChild(el('div', { class: 'row-actions' },
+        el('button', { class: 'btn', type: 'button', onclick: () => addUe(semester.numero) }, '+ Nouvelle UE')));
+    return frag;
 }
 
 function renderUe(semester, ue) {
