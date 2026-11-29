@@ -371,6 +371,21 @@ function renderSemester(semester) {
     return frag;
 }
 
+// Met à jour l'arborescence et l'en-tête d'un cours sans reconstruire le
+// formulaire : le champ en cours d'édition garde le focus.
+function updateUeLabels(semester, ue, previousNumero) {
+    renderTree();
+    const title = document.querySelector('#content h1');
+    if (title && title.textContent.startsWith('UE ')) title.textContent = `UE ${ue.numero || '—'}`;
+    const crumb = document.querySelector('#content .crumb');
+    if (crumb) crumb.textContent = `Semestre ${semester.numero}`;
+    const hint = document.querySelector('#content .hint');
+    if (hint && /cours\./.test(hint.textContent)) {
+        hint.textContent = `${(ue.cours || []).length} cours. Le nom de l'UE est partagé par tous ses cours.`;
+    }
+    return previousNumero;
+}
+
 function renderUe(semester, ue) {
     const frag = document.createDocumentFragment();
     frag.appendChild(el('div', { class: 'content-head' },
@@ -379,12 +394,20 @@ function renderUe(semester, ue) {
     frag.appendChild(el('p', { class: 'hint' }, `${(ue.cours || []).length} cours. Le nom de l'UE est partagé par tous ses cours.`));
 
     const fields = el('div', { class: 'field-grid' });
-    fields.appendChild(field('Numéro d\'UE', textInput(ue.numero, value => {
+    // Pas de rendu complet ici : reconstruire le formulaire à chaque frappe
+    // détruit le champ et fait perdre le focus. On met à jour les libellés.
+    const numeroInput = textInput(ue.numero, value => {
+        const previous = ue.numero;
         updateIdsForUe(semester, ue, value);
         ue.numero = value;
         markDirty();
-        renderAll();
-    }), { help: 'Chiffres et points, ex. 2.8' }));
+        updateUeLabels(semester, ue, previous);
+        const title = document.querySelector('#content h1');
+        if (title) title.textContent = `UE ${value || '—'}`;
+        const subtitle = document.querySelector('#content .crumb');
+        if (subtitle) subtitle.textContent = `Semestre ${semester.numero}`;
+    });
+    fields.appendChild(field('Numéro d\'UE', numeroInput, { help: 'Chiffres et points, ex. 2.8' }));
     fields.appendChild(field('Nom de l\'UE', textInput(ue.nom, value => { ue.nom = value; markDirty(); renderTree(); })));
     frag.appendChild(el('section', { class: 'block' }, el('h3', {}, 'UE'), fields));
 
