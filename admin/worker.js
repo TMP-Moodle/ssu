@@ -80,6 +80,49 @@ function redirect(location, headers = {}) {
     return new Response(null, { status: 302, headers: { Location: location, ...headers } });
 }
 
+// ---------- session ----------
+// Le cookie de session porte un identifiant aléatoire ; le jeton GitHub est
+// conservé côté Worker dans un KV (SESSION_STORE). Un cookie trop gros est en
+// effet rejeté par Cloudflare, ce qui faisait échouer silencieusement la
+// connexion. Sans KV lié, on retombe sur le cookie autoporteur.
+async function saveSession(env, payload) {
+    if (env.SESSION_STORE) {
+        const id = b64urlEncode(crypto.getRandomValues(new Uint8Array(24)));
+        await env.SESSION_STORE.put('session:' + id, JSON.stringify(payload), {
+            expirationTtl: SESSION_MAX_AGE,
+        });
+        return id;
+    }
+    return signSession(payload, env.SESSION_SECRET);
+}
+
+async function loadSession(env, request) {
+    const cookie = request.headers.get('Cookie') || '';
+    const match = cookie.match(new RegExp(`${SESSION_COOKIE}=([^;]+)`));
+    if (!match) return null;
+    const value = match[1];
+    if (env.SESSION_STORE && !value.includes('.')) {
+        const raw = await env.SESSION_STORE.get('session:' + value);
+        if (!raw) return null;
+        try {
+            const payload = JSON.parse(raw);
+            if (!payload.exp || payload.exp < Date.now() / 1000) return null;
+            return payload;
+        } catch {
+            return null;
+        }
+    }
+    return readSession(request, env.SESSION_SECRET);
+}
+
+async function dropSession(env, request) {
+    const cookie = request.headers.get('Cookie') || '';
+    const match = cookie.match(new RegExp(`${SESSION_COOKIE}=([^;]+)`));
+    if (env.SESSION_STORE && match && !match[1].includes('.')) {
+        await env.SESSION_STORE.delete('session:' + match[1]);
+    }
+}
+
 // ---------- GitHub ----------
 async function github(env, method, path, body, token) {
     const auth = token || env.GITHUB_TOKEN;
@@ -123,7 +166,7 @@ async function readSources(env, { fresh = false } = {}) {
 
 // ---------- routes ----------
 async function handleSession(request, env) {
-    const session = await readSession(request, env.SESSION_SECRET);
+    const session = await loadSession(env, request);
     return json({ authenticated: Boolean(session), login: session?.login || null, mode: 'worker' });
 }
 
@@ -137,7 +180,7 @@ async function handleSourcesGet(env) {
 }
 
 async function handleSourcesPut(request, env) {
-    const session = await readSession(request, env.SESSION_SECRET);
+    const session = await loadSession(env, request);
     if (!session) return json({ error: 'authentification requise' }, 401);
     let body;
     try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
@@ -203,8 +246,8 @@ async function handleCallback(request, env) {
         method: 'POST',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
         body: JSON.stringify({
-            client_id: env.GITHUB_CLIENT_ID,
-            client_secret: env.GITHUB_CLIENT_SECRET,
+            client_id: env.GITHUB_CLIENT_ID.trim(),
+            client_secret: env.GITHUB_CLIENT_SECRET.trim(),
             code,
             redirect_uri: `${url.origin}/auth/callback`,
         }),
@@ -227,20 +270,21 @@ async function handleCallback(request, env) {
     // Le jeton d'utilisateur sert aux écritures ; il est conservé chiffré dans
     // le cookie de session signé (HttpOnly, Secure). Le Worker n'a pas besoin de
     // secret GitHub supplémentaire pour agir au nom de l'administrateur.
-    const session = await signSession({
+    const sessionValue = await saveSession(env, {
         login: user.login,
         token: tokenPayload.access_token,
         exp: Math.floor(Date.now() / 1000) + SESSION_MAX_AGE,
-    }, env.SESSION_SECRET);
+    });
     return redirect('/auth/retour', {
         'Set-Cookie': [
-            `${SESSION_COOKIE}=${session}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_MAX_AGE}`,
+            `${SESSION_COOKIE}=${sessionValue}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_MAX_AGE}`,
             `${SESSION_COOKIE}_state=; Path=/; HttpOnly; Secure; Max-Age=0`,
         ],
     });
 }
 
-function handleLogout() {
+async function handleLogout(request, env) {
+    await dropSession(env, request);
     return redirect('/', {
         'Set-Cookie': `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`,
     });
@@ -278,7 +322,7 @@ export default {
         // Retour après une connexion réussie : renvoie vers l'éditeur, sans
         // passer par l'écran de connexion.
         if (url.pathname === '/auth/retour') return redirect('/');
-        if (url.pathname === '/auth/logout') return handleLogout();
+        if (url.pathname === '/auth/logout') return handleLogout(request, env);
         if (url.pathname === '/api/session') return handleSession(request, env);
         if (url.pathname === '/api/sources') {
             if (request.method === 'GET') return handleSourcesGet(env);
