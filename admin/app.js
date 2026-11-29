@@ -719,7 +719,7 @@ function openModeDialog() {
     directBlock.hidden = isWorker;
     saveButton.hidden = isWorker;
     $('#mode-intro').textContent = isWorker
-        ? 'Mode Worker : les écritures passent par admin.korch.app.'
+        ? 'Mode Worker : les écritures passent par le Worker.'
         : 'Mode direct : les écritures passent par api.github.com depuis ce navigateur.';
     $('#token-input').value = Store.token;
     $('#mode-dialog').showModal();
