@@ -126,7 +126,7 @@ button { font: inherit; cursor: pointer; }
 .field.wide { grid-column: 1 / -1; }
 .field label, .group-title { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
 .field input[type="text"], .field input[type="url"], .field input[type="number"],
-.field input[type="date"], .field textarea, .field select {
+.field input[type="password"], .field input[type="date"], .field textarea, .field select {
     border: 1px solid var(--line); border-radius: var(--radius); background: var(--page);
     color: var(--ink); padding: 8px 10px; font: inherit; font-size: 14px; width: 100%;
 }
