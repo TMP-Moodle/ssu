@@ -5,12 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
     <title>Éditeur de cours — TMP Moodle</title>
-    <link rel="icon" type="image/png" sizes="32x32" href="../icons/favicon-32.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="https://tmp-moodle.github.io/ssu/icons/favicon-32.png">
     <link rel="stylesheet" href="admin.css">
 </head>
 <body>
 <header class="topbar">
-    <a class="wordmark" href="../index.html"><span class="brand-mark" aria-hidden="true">m.</span> Éditeur de cours</a>
+    <a class="wordmark" href="https://tmp-moodle.github.io/ssu/" target="_blank" rel="noopener"><span class="brand-mark" aria-hidden="true">m.</span> Éditeur de cours</a>
     <span class="state" id="state" data-kind="idle"><span class="state-dot" aria-hidden="true"></span><span id="state-label">Chargement…</span></span>
     <span class="topbar-spacer"></span>
     <button class="btn btn-sm" id="validate-btn" type="button" title="Relancer la validation complète">Vérifier</button>
@@ -71,7 +71,7 @@
     <div class="dialog-body">
         <p id="mode-intro" class="hint"></p>
         <div id="mode-worker">
-            <p>Vous êtes sur <code>admin.korch.app</code> : la connexion se fait avec GitHub, le jeton reste sur le serveur.</p>
+            <p>Le Worker d'administration est actif : la connexion se fait avec GitHub et le jeton reste sur le serveur.</p>
             <a class="btn btn-primary" id="login-link" href="/auth/github">Se connecter avec GitHub</a>
         </div>
         <div id="mode-direct" hidden>

@@ -228,18 +228,22 @@ function handleLogout() {
 
 // ---------- assets statiques ----------
 async function serveAsset(request, env, url) {
-    // Les assets sont ceux du dossier admin/ ; node_modules et les sources du
-    // Worker ne doivent jamais être servis.
+    // Le Worker occupe tout l'hôte : l'interface vit sous /admin/, la racine y
+    // redirige. Seuls les fichiers de admin/ sont servis, jamais les sources du
+    // Worker ni les fichiers du dépôt.
     const sites = env.ASSETS;
-    const allowed = ['/admin/index.html', '/admin/admin.css', '/admin/app.js', '/admin/model.js', '/admin/store.js'];
-    const path = url.pathname === '/' ? '/admin/index.html' : url.pathname;
+    if (url.pathname === '/' || url.pathname === '/admin') {
+        return redirect('/admin/');
+    }
+    const allowed = ['/admin/', '/admin/index.html', '/admin/admin.css', '/admin/app.js',
+        '/admin/model.js', '/admin/store.js'];
+    const path = url.pathname === '/admin/' ? '/admin/index.html' : url.pathname;
     if (allowed.includes(path)) {
         return sites.fetch(new Request(new URL(path, url.origin), request));
     }
-    if (path.startsWith('/icons/')) {
-        return sites.fetch(new Request(new URL(path, url.origin), request));
-    }
-    return new Response('Page inconnue.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    return new Response('Page inconnue. L\'éditeur est sur /admin/.', {
+        status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    });
 }
 
 // ---------- entrée ----------

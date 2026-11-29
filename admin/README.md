@@ -39,9 +39,14 @@ npx wrangler secret put SESSION_SECRET     # openssl rand -hex 32
 ```
 
 Créer une OAuth App GitHub (Settings → Developer settings → OAuth Apps) avec
-l'URL de rappel `https://admin.korch.app/auth/callback`, puis déclarer le
-domaine `admin.korch.app` sur le Worker. Dans Cloudflare, la route doit être
-`admin.korch.app/*` et le DNS en proxy.
+l'URL de rappel `https://tmp-moodle.korch.app/auth/callback`, puis déclarer la
+route `tmp-moodle.korch.app/*` sur la zone `korch.app` — Cloudflare crée alors
+le CNAME proxifié. L'éditeur est servi sur `/admin/`, la racine redirige.
+
+Cloudflare ne route pas un Worker par chemin sur un hôte qui ne lui appartient
+pas : le Worker possède l'hôte entier et c'est `worker.js` qui décide de servir
+`/admin/`. Un second Worker sur le même hôte n'est pas possible sans route plus
+spécifique.
 
 ## Sécurité
 
