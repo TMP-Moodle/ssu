@@ -110,21 +110,34 @@ function ueLabel(ue) {
 async function boot() {
     const session = await Store.session();
     renderSession(session);
-    if (Store.mode === 'direct' && !Store.token) {
-        $('#boot-banner').className = 'banner warn';
-        $('#boot-banner').textContent = 'Jeton GitHub requis pour lire et écrire sources.json. Cliquez sur « Connexion » en haut à droite.';
-        setState('idle', 'Non connecté');
-        $('#content').appendChild(loginPrompt());
+    const needLogin = (Store.mode === 'worker' && !session.authenticated)
+        || (Store.mode === 'direct' && !Store.token);
+    if (needLogin) {
+        showLocked(session);
         return;
     }
     await loadFromGitHub(session);
 }
 
-function loginPrompt() {
-    const box = el('div', { class: 'banner info' },
-        el('p', {}, 'Aucune donnée n\'a encore été chargée.'),
-        el('button', { class: 'btn btn-primary', type: 'button', onclick: () => openModeDialog() }, 'Configurer l\'accès'));
-    return box;
+// Écran affiché tant que l'administrateur n'est pas authentifié : rien du
+// tableau de bord n'est visible, on ne montre que le bouton de connexion.
+function showLocked(session) {
+    setState('idle', 'Non connecté');
+    $('#tree').replaceChildren(el('p', { class: 'empty-note' }, 'Connectez-vous pour accéder aux cours.'));
+    $('#drafts').replaceChildren(el('p', { class: 'empty-note' }, '—'));
+    $('#add-semester-btn').disabled = true;
+    $('#export-btn').disabled = true;
+    $('#validate-btn').disabled = true;
+    const content = $('#content');
+    content.replaceChildren(el('div', { class: 'banner info', style: 'max-width:520px;margin:60px auto' },
+        el('h1', { style: 'font-size:22px;margin:0 0 8px' }, 'Éditeur de cours'),
+        el('p', { style: 'margin:0 0 16px' },
+            'Cette page permet de modifier les cours du site. Une connexion GitHub est nécessaire.'),
+        Store.mode === 'worker'
+            ? el('a', { class: 'btn btn-primary', href: '/auth/github' }, 'Se connecter avec GitHub')
+            : el('button', { class: 'btn btn-primary', type: 'button', onclick: () => openModeDialog() }, 'Saisir un jeton GitHub')));
+    $('#sidebar').hidden = true;
+    $('#savebar').hidden = true;
 }
 
 async function loadFromGitHub(session) {
@@ -287,6 +300,7 @@ function urlInput(value, onInput) {
 function renderAll() {
     renderTree();
     renderContent();
+    if ($('#sidebar').hidden && state.original) $('#sidebar').hidden = false;
     $('#savebar').hidden = !state.original;
     $('#save-status').textContent = state.save.status || '';
 }
