@@ -218,8 +218,11 @@ async function handleCallback(request, env) {
     });
     const user = await userResponse.json();
     if (!user?.login) return new Response('Compte GitHub illisible.', { status: 401 });
-    if (env.ALLOWED_GITHUB_USER && user.login.toLowerCase() !== env.ALLOWED_GITHUB_USER.toLowerCase()) {
-        return new Response(`Compte ${user.login} non autorisé pour cet éditeur.`, { status: 403 });
+    if (env.ALLOWED_GITHUB_USER) {
+        const allowed = env.ALLOWED_GITHUB_USER.split(',').map(name => name.trim().toLowerCase()).filter(Boolean);
+        if (allowed.length && !allowed.includes(user.login.toLowerCase())) {
+            return new Response(`Compte ${user.login} non autorisé pour cet éditeur.`, { status: 403 });
+        }
     }
     // Le jeton d'utilisateur sert aux écritures ; il est conservé chiffré dans
     // le cookie de session signé (HttpOnly, Secure). Le Worker n'a pas besoin de
