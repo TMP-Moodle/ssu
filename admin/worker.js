@@ -88,10 +88,16 @@ function redirect(location, headers = {}) {
 async function saveSession(env, payload) {
     if (env.SESSION_STORE) {
         const id = b64urlEncode(crypto.getRandomValues(new Uint8Array(24)));
-        await env.SESSION_STORE.put('session:' + id, JSON.stringify(payload), {
-            expirationTtl: SESSION_MAX_AGE,
-        });
-        return id;
+        try {
+            await env.SESSION_STORE.put('session:' + id, JSON.stringify(payload), {
+                expirationTtl: SESSION_MAX_AGE,
+            });
+            return id;
+        } catch (error) {
+            // KV indisponible : on ne casse pas la connexion, on retombe sur le
+            // cookie autoporteur (déconnexion possible si le cookie est trop gros).
+            await trace(env, 'session', { resultat: 'kv indisponible', detail: String(error) });
+        }
     }
     return signSession(payload, env.SESSION_SECRET);
 }
