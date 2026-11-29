@@ -1067,36 +1067,6 @@
               }
             }
           ]
-        },
-        {
-          "numero": "2.4",
-          "nom": "Juste un test",
-          "cours": [
-            {
-              "id": "S3_UE2.4_COURS1",
-              "numero": 1,
-              "nom": "Ceci est un cours",
-              "date": "",
-              "presentiel": false,
-              "visio": false,
-              "information": "Pas encore de ressources"
-            }
-          ]
-        },
-        {
-          "numero": "0.0",
-          "nom": "CETTE UE EST FICTIVE : héhé",
-          "cours": [
-            {
-              "id": "S3_UE0.0_COURS1",
-              "numero": 1,
-              "nom": "Ce cours n'existe pas : héhé",
-              "date": "",
-              "presentiel": false,
-              "visio": false,
-              "information": ""
-            }
-          ]
         }
       ]
     },
