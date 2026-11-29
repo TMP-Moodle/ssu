@@ -16,6 +16,8 @@ const sessionStore = (() => {
 
 // Drapeau empêchant une boucle de redirection si le cookie de session ne prend pas.
 const REDIRECT_FLAG = 'tmp-moodle:admin:redirect-once';
+// Compteur d'allers-retours OAuth sans session : au-delà de 2, on arrête la boucle.
+const ATTEMPTS_KEY = 'tmp-moodle:admin:oauth-attempts';
 
 const state = {
     original: null,      // objet tel que chargé
@@ -119,15 +121,22 @@ async function boot() {
     const needLogin = (Store.mode === 'worker' && !session.authenticated)
         || (Store.mode === 'direct' && !Store.token);
     if (needLogin) {
-        // Pas de redirection automatique : elle masquait les échecs (après une
-        // connexion réussie mais un cookie perdu, la page bouclait sur GitHub).
-        // On affiche un écran de connexion explicite.
-        showLocked(session, sessionStore.getItem(REDIRECT_FLAG) === '1');
+        // Redirection directe vers GitHub. Elle ne boucle plus : la session ne
+        // dépend plus d'un cookie mais d'un jeton rangé dans le navigateur.
+        // Si deux allers-retours échouent d'affilée, on montre l'écran de
+        // connexion pour ne pas enfermer l'utilisateur dans une boucle.
+        const attempts = Number(sessionStore.getItem(ATTEMPTS_KEY) || '0');
+        if (Store.mode === 'worker' && attempts < 2) {
+            sessionStore.setItem(ATTEMPTS_KEY, String(attempts + 1));
+            location.replace('/auth/github');
+            return;
+        }
+        showLocked(session, attempts >= 2);
         return;
     }
-    sessionStore.setItem(REDIRECT_FLAG, '1');
-    await loadFromGitHub(session);
     sessionStore.removeItem(REDIRECT_FLAG);
+    sessionStore.removeItem(ATTEMPTS_KEY);
+    await loadFromGitHub(session);
 }
 
 // Écran affiché tant que l'administrateur n'est pas authentifié : rien du
@@ -152,7 +161,7 @@ function showLocked(session, justReturned = false) {
             'Cette page permet de modifier les cours du site. Une connexion GitHub est nécessaire.'),
         Store.mode === 'worker'
             ? el('a', { class: 'btn btn-primary', href: '/auth/github',
-                onclick: () => sessionStore.setItem(REDIRECT_FLAG, '1') }, 'Se connecter avec GitHub')
+                onclick: () => sessionStore.setItem(ATTEMPTS_KEY, '0') }, 'Se connecter avec GitHub')
             : el('button', { class: 'btn btn-primary', type: 'button', onclick: () => openModeDialog() }, 'Saisir un jeton GitHub')));
     content.replaceChildren(...blocks);
     $('#sidebar').hidden = true;
