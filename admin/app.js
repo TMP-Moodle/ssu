@@ -660,12 +660,12 @@ $('#confirm-save').addEventListener('click', async () => {
         $('#diff-dialog').close();
         refreshDirty();
         renderAll();
-        setState('saved', `Publié · commit ${String(result.commit || '').slice(0, 7) || 'ok'}`);
-        state.save.status = `Enregistré à ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}. GitHub Pages republie sous 1 à 2 minutes.`;
+        setState('saved', `Enregistré sur essai-admin · ${String(result.commit || '').slice(0, 7) || 'ok'}`);
+        state.save.status = `Enregistré à ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} sur essai-admin. Visible sur tmpx.korch.app ; le site public ne change pas.`;
         $('#save-status').textContent = state.save.status;
         const banner = el('div', { class: 'banner ok' },
-            `sources.json est publié sur main (commit ${String(result.commit || '').slice(0, 7) || 'ok'}). `,
-            'Le nouveau contenu est en ligne après la republication de GitHub Pages.');
+            `sources.json commité sur essai-admin (${String(result.commit || '').slice(0, 7) || 'ok'}). `,
+            'Rechargez tmpx.korch.app pour voir le résultat. Le site public et main restent inchangés.');
         $('#content').prepend(banner);
         setTimeout(() => banner.remove(), 12000);
     } catch (error) {
@@ -677,7 +677,7 @@ $('#confirm-save').addEventListener('click', async () => {
         }
         button.disabled = false;
     } finally {
-        button.textContent = 'Publier sur main';
+        button.textContent = 'Enregistrer sur la branche d\'essai';
     }
 });
 
