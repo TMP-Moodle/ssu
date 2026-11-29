@@ -4,14 +4,18 @@
 // sessionStorage peut être indisponible (navigation privée stricte) : on tolère.
 const sessionStore = (() => {
     try {
-        window.sessionStore.setItem('tmp-moodle:admin:probe', '1');
-        window.sessionStorage.removeItem('tmp-moodle:admin:probe');
+        if (typeof window.sessionStorage !== 'object' || window.sessionStorage === null) {
+            throw new Error('sessionStorage indisponible');
+        }
         return window.sessionStorage;
     } catch {
         const data = new Map();
         return { getItem: k => (data.has(k) ? data.get(k) : null), setItem: (k, v) => data.set(k, String(v)), removeItem: k => data.delete(k) };
     }
 })();
+
+// Drapeau empêchant une boucle de redirection si le cookie de session ne prend pas.
+const REDIRECT_FLAG = 'tmp-moodle:admin:redirect-once';
 
 const state = {
     original: null,      // objet tel que chargé
@@ -113,9 +117,17 @@ async function boot() {
     const needLogin = (Store.mode === 'worker' && !session.authenticated)
         || (Store.mode === 'direct' && !Store.token);
     if (needLogin) {
+        // Pas d'écran intermédiaire : on part directement chez GitHub. Le
+        // drapeau évite une boucle si le cookie ne s'installe pas.
+        if (Store.mode === 'worker' && sessionStore.getItem(REDIRECT_FLAG) !== '1') {
+            sessionStore.setItem(REDIRECT_FLAG, '1');
+            location.replace('/auth/github');
+            return;
+        }
         showLocked(session);
         return;
     }
+    sessionStore.removeItem(REDIRECT_FLAG);
     await loadFromGitHub(session);
 }
 

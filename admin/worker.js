@@ -229,7 +229,7 @@ async function handleCallback(request, env) {
         token: tokenPayload.access_token,
         exp: Math.floor(Date.now() / 1000) + SESSION_MAX_AGE,
     }, env.SESSION_SECRET);
-    return redirect('/', {
+    return redirect('/auth/retour', {
         'Set-Cookie': [
             `${SESSION_COOKIE}=${session}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_MAX_AGE}`,
             `${SESSION_COOKIE}_state=; Path=/; HttpOnly; Secure; Max-Age=0`,
@@ -272,6 +272,9 @@ export default {
 
         if (url.pathname === '/auth/github') return handleLogin(request, env);
         if (url.pathname === '/auth/callback') return handleCallback(request, env);
+        // Retour après une connexion réussie : renvoie vers l'éditeur, sans
+        // passer par l'écran de connexion.
+        if (url.pathname === '/auth/retour') return redirect('/');
         if (url.pathname === '/auth/logout') return handleLogout();
         if (url.pathname === '/api/session') return handleSession(request, env);
         if (url.pathname === '/api/sources') {
