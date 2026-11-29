@@ -188,11 +188,18 @@ pre.diff .hunk { color: var(--muted); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
-/* ---------- Bandeau de disponibilité ---------- */
-.availability-panel {
-    margin-top: 16px; padding: 12px 14px; border: 1px solid var(--line);
-    border-radius: 10px; background: var(--surface); display: flex; flex-direction: column; gap: 7px;
+/* ---------- Contrôle segmenté du bandeau ---------- */
+.segmented {
+    display: inline-flex; align-items: center; gap: 2px; padding: 2px;
+    border: 1px solid var(--line); border-radius: 999px; background: var(--soft);
 }
-.availability-panel h2 { margin: 0 0 2px; }
-.availability-panel .avail-state { font-size: 12.5px; color: var(--muted); margin: 0 0 4px; line-height: 1.4; }
-.availability-panel .btn { justify-content: flex-start; width: 100%; }
+.segmented-label { font-size: 11.5px; color: var(--muted); padding: 0 8px 0 10px; white-space: nowrap; }
+.seg-btn {
+    border: 0; background: transparent; color: var(--muted);
+    padding: 4px 12px; border-radius: 999px; font-size: 12.5px; line-height: 1.4;
+    transition: background .12s ease, color .12s ease;
+}
+.seg-btn:hover { color: var(--ink); }
+.seg-btn[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: var(--shadow); }
+.segmented .btn-icon { border-radius: 999px; margin-left: 2px; }
+.segmented .btn-icon:disabled { opacity: .35; cursor: not-allowed; }
