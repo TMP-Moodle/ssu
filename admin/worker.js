@@ -252,6 +252,16 @@ async function handleSourcesPut(request, env) {
         return json({ error: `GitHub PUT ${response.status}`, detail: response.payload }, 502);
     }
     cache = { text, sha: response.payload.content.sha, updatedAt: new Date().toISOString(), at: Date.now() };
+    // Publication immédiate pour la préversion : Git d'abord (source de vérité),
+    // KV ensuite. Un échec KV n'annule pas le commit, il est seulement tracé.
+    if (env.SESSION_STORE) {
+        try {
+            await env.SESSION_STORE.put('preview:sources', text);
+            await env.SESSION_STORE.put('preview:updated', new Date().toISOString());
+        } catch (error) {
+            await trace(env, 'kv', { resultat: 'publication préversion impossible', detail: String(error) });
+        }
+    }
     return json({ sha: response.payload.content.sha, commit: response.payload.commit.sha });
 }
 
@@ -395,6 +405,15 @@ export default {
         if (url.pathname === '/auth/logout') return handleLogout(request, env);
         if (url.pathname === '/api/session') return handleSession(request, env);
         if (url.pathname === '/api/diag') return json({ events: await readDiag(env) });
+        if (url.pathname === '/api/preview') {
+            const text = env.SESSION_STORE ? await env.SESSION_STORE.get('preview:sources') : null;
+            const at = env.SESSION_STORE ? await env.SESSION_STORE.get('preview:updated') : null;
+            if (!text) return json({ error: 'aucune version publiée' }, 404);
+            return new Response(text, {
+                headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
+                    'X-Preview-Updated': at || '' },
+            });
+        }
         if (url.pathname === '/api/sources') {
             if (request.method === 'GET') return handleSourcesGet(env);
             if (request.method === 'PUT') return handleSourcesPut(request, env);

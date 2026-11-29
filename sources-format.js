@@ -29,7 +29,8 @@
             function row(item, ue) {
                 const r = Object.fromEntries(columns.map(key => [key, '']));
                 r.semestre = sem;
-                r.id = string(item.id, 'id');
+                // Un semestre qui ne porte que des ressources communes n'a pas d'id.
+                r.id = string(item.id, 'id', !ue);
                 if (ue) {
                     r.ue_numero = string(ue.numero, 'ue.numero');
                     r.ue_nom = string(ue.nom, 'ue.nom');
