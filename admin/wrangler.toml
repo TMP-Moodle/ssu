@@ -1,0 +1,26 @@
+name = "tmp-moodle-admin"
+main = "worker.js"
+compatibility_date = "2026-11-29"
+
+# Le Worker occupe l'hôte tmp-moodle.korch.app ; l'interface vit sous /admin/
+# et la racine redirige vers /admin/. Déploiement depuis admin/ :
+#   npx wrangler deploy --config wrangler.toml
+
+[vars]
+ADMIN_HOST = "tmp-moodle.korch.app"
+ALLOWED_GITHUB_USER = "titouan"
+SITE_ORIGIN = "https://tmp-moodle.github.io"
+CACHE_TTL_SECONDS = "30"
+
+# Secrets à créer avec : npx wrangler secret put GITHUB_CLIENT_SECRET
+# (GITHUB_CLIENT_ID et SESSION_SECRET également).
+
+[assets]
+directory = "."
+binding = "ASSETS"
+# index.html et admin.css sont servis par le Worker, pas par l'hébergement d'assets.
+run_worker_first = true
+
+[[routes]]
+pattern = "tmp-moodle.korch.app/*"
+zone_name = "korch.app"

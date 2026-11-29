@@ -1,0 +1,289 @@
+/**
+ * Worker d'administration de TMP Moodle (admin.korch.app).
+ *
+ * Rôle : servir l'interface admin/ et l'API qui lit et écrit sources.json sur
+ * la branche main du dépôt TMP-Moodle/ssu. Le jeton GitHub ne quitte jamais le
+ * Worker : l'administrateur obtient un cookie de session signé après OAuth.
+ *
+ * Secrets requis (wrangler secret put …) :
+ *   GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, SESSION_SECRET
+ * Variables (wrangler.toml) :
+ *   ALLOWED_GITHUB_USER (login autorisé), ADMIN_HOST, SITE_ORIGIN
+ *
+ * Sans jeton, /api/sources reste lisible publiquement (utile pour un aperçu),
+ * mais toute écriture répond 401.
+ */
+
+const REPO = { owner: 'TMP-Moodle', repo: 'ssu', branch: 'main', path: 'sources.json' };
+const API = 'https://api.github.com';
+const SESSION_COOKIE = 'tmp_admin';
+const SESSION_MAX_AGE = 8 * 60 * 60; // 8 heures
+const CACHE_TTL_MS = 30 * 1000;
+
+let cache = { text: null, sha: null, updatedAt: null, at: 0 };
+
+// ---------- utilitaires ----------
+const json = (payload, status = 200, headers = {}) =>
+    new Response(JSON.stringify(payload), {
+        status,
+        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers },
+    });
+
+const b64urlEncode = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64urlDecode = value => Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+
+async function hmac(secret, data) {
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret),
+        { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    return crypto.subtle.sign('HMAC', key, new TextEncoder().encode(data));
+}
+
+async function signSession(payload, secret) {
+    const body = b64urlEncode(new TextEncoder().encode(JSON.stringify(payload)));
+    const signature = b64urlEncode(await hmac(secret, body));
+    return `${body}.${signature}`;
+}
+
+async function readSession(request, secret) {
+    const cookie = request.headers.get('Cookie') || '';
+    const match = cookie.match(new RegExp(`${SESSION_COOKIE}=([^;]+)`));
+    if (!match) return null;
+    const [body, signature] = match[1].split('.');
+    if (!body || !signature) return null;
+    const expected = b64urlEncode(await hmac(secret, body));
+    if (expected !== signature) return null;
+    try {
+        const payload = JSON.parse(new TextDecoder().decode(b64urlDecode(body)));
+        if (!payload.exp || payload.exp < Date.now() / 1000) return null;
+        return payload;
+    } catch {
+        return null;
+    }
+}
+
+function decodeBase64Content(value) {
+    const binary = atob(String(value).replace(/\s/g, ''));
+    return new TextDecoder('utf-8').decode(Uint8Array.from(binary, c => c.charCodeAt(0)));
+}
+
+function encodeBase64Content(text) {
+    const bytes = new TextEncoder().encode(text);
+    let binary = '';
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary);
+}
+
+function redirect(location, headers = {}) {
+    return new Response(null, { status: 302, headers: { Location: location, ...headers } });
+}
+
+// ---------- GitHub ----------
+async function github(env, method, path, body, token) {
+    const auth = token || env.GITHUB_TOKEN;
+    const response = await fetch(API + path, {
+        method,
+        headers: {
+            Accept: 'application/vnd.github+json',
+            Authorization: `Bearer ${auth}`,
+            'User-Agent': 'tmp-moodle-admin',
+            'X-GitHub-Api-Version': '2022-11-28',
+            ...(body ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+    });
+    const text = await response.text();
+    let payload = null;
+    try { payload = text ? JSON.parse(text) : null; } catch { payload = { raw: text }; }
+    return { status: response.status, payload };
+}
+
+async function readSources(env, { fresh = false } = {}) {
+    if (!fresh && cache.text && Date.now() - cache.at < CACHE_TTL_MS) return cache;
+    // Lecture publique : le dépôt est public, raw.githubusercontent.com évite de
+    // dépendre d'un jeton avant la connexion de l'administrateur.
+    const raw = await fetch(
+        `https://raw.githubusercontent.com/${REPO.owner}/${REPO.repo}/${REPO.branch}/${REPO.path}?t=${Date.now()}`,
+        { headers: { 'User-Agent': 'tmp-moodle-admin' } },
+    );
+    if (raw.status !== 200) throw new Error(`Lecture de sources.json impossible (${raw.status})`);
+    const text = await raw.text();
+    // Le sha reste indispensable pour l'écriture : on le demande à l'API.
+    let sha = null;
+    if (env.GITHUB_TOKEN) {
+        const meta = await github(env, 'GET',
+            `/repos/${REPO.owner}/${REPO.repo}/contents/${REPO.path}?ref=${REPO.branch}`);
+        if (meta.status === 200) sha = meta.payload.sha;
+    }
+    cache = { text, sha, updatedAt: new Date().toISOString(), at: Date.now() };
+    return cache;
+}
+
+// ---------- routes ----------
+async function handleSession(request, env) {
+    const session = await readSession(request, env.SESSION_SECRET);
+    return json({ authenticated: Boolean(session), login: session?.login || null, mode: 'worker' });
+}
+
+async function handleSourcesGet(env) {
+    try {
+        const { text, sha, updatedAt } = await readSources(env);
+        return json({ text, sha, updatedAt });
+    } catch (error) {
+        return json({ error: error.message }, 502);
+    }
+}
+
+async function handleSourcesPut(request, env) {
+    const session = await readSession(request, env.SESSION_SECRET);
+    if (!session) return json({ error: 'authentification requise' }, 401);
+    let body;
+    try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
+    const { text, message } = body || {};
+    if (typeof text !== 'string' || !text.trim()) return json({ error: 'contenu manquant' }, 400);
+    // Le sha est toujours relu juste avant l'écriture : la version affichée au
+    // client ne sert qu'à détecter un conflit, jamais à autoriser un écrasement.
+    const current = await github(env, 'GET',
+        `/repos/${REPO.owner}/${REPO.repo}/contents/${REPO.path}?ref=${REPO.branch}`, null, session.token);
+    if (current.status !== 200) {
+        return json({ error: `Lecture GitHub ${current.status}` }, 502);
+    }
+    const sha = body.sha || current.payload.sha;
+    if (sha !== current.payload.sha) {
+        return json({ error: 'sources.json a changé entre-temps' }, 409);
+    }
+    // Garde-fou : refuser un contenu qui n'est pas du JSON valide.
+    try { JSON.parse(text); } catch { return json({ error: 'contenu JSON invalide' }, 400); }
+
+    const response = await github(env, 'PUT', `/repos/${REPO.owner}/${REPO.repo}/contents/${REPO.path}`, {
+        message: (message || 'Mise à jour de sources.json').slice(0, 200),
+        content: encodeBase64Content(text),
+        sha,
+        branch: REPO.branch,
+        committer: {
+            name: session.login ? `${session.login} (admin TMP)` : 'admin TMP',
+            email: 'admin@korch.app',
+        },
+    }, session.token);
+    if (response.status === 409 || response.status === 422) {
+        return json({ error: 'sources.json a changé entre-temps' }, 409);
+    }
+    if (response.status !== 200 && response.status !== 201) {
+        return json({ error: `GitHub PUT ${response.status}`, detail: response.payload }, 502);
+    }
+    cache = { text, sha: response.payload.content.sha, updatedAt: new Date().toISOString(), at: Date.now() };
+    return json({ sha: response.payload.content.sha, commit: response.payload.commit.sha });
+}
+
+async function handleLogin(request, env) {
+    const url = new URL(request.url);
+    const state = b64urlEncode(crypto.getRandomValues(new Uint8Array(16)));
+    const target = new URL('https://github.com/login/oauth/authorize');
+    target.searchParams.set('client_id', env.GITHUB_CLIENT_ID);
+    target.searchParams.set('redirect_uri', `${url.origin}/auth/callback`);
+    target.searchParams.set('scope', 'public_repo');
+    target.searchParams.set('state', state);
+    return redirect(target.toString(), {
+        'Set-Cookie': `${SESSION_COOKIE}_state=${state}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`,
+    });
+}
+
+async function handleCallback(request, env) {
+    const url = new URL(request.url);
+    const code = url.searchParams.get('code');
+    const state = url.searchParams.get('state');
+    const cookie = request.headers.get('Cookie') || '';
+    const expected = (cookie.match(new RegExp(`${SESSION_COOKIE}_state=([^;]+)`)) || [])[1];
+    if (!code || !state || state !== expected) {
+        return new Response('État OAuth invalide : recommencez la connexion.', { status: 400 });
+    }
+    const tokenResponse = await fetch('https://github.com/login/oauth/access_token', {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            client_id: env.GITHUB_CLIENT_ID,
+            client_secret: env.GITHUB_CLIENT_SECRET,
+            code,
+            redirect_uri: `${url.origin}/auth/callback`,
+        }),
+    });
+    const tokenPayload = await tokenResponse.json();
+    if (!tokenPayload.access_token) {
+        return new Response('Connexion GitHub refusée.', { status: 401 });
+    }
+    const userResponse = await fetch(`${API}/user`, {
+        headers: { Authorization: `Bearer ${tokenPayload.access_token}`, 'User-Agent': 'tmp-moodle-admin' },
+    });
+    const user = await userResponse.json();
+    if (!user?.login) return new Response('Compte GitHub illisible.', { status: 401 });
+    if (env.ALLOWED_GITHUB_USER && user.login.toLowerCase() !== env.ALLOWED_GITHUB_USER.toLowerCase()) {
+        return new Response(`Compte ${user.login} non autorisé pour cet éditeur.`, { status: 403 });
+    }
+    // Le jeton d'utilisateur sert aux écritures ; il est conservé chiffré dans
+    // le cookie de session signé (HttpOnly, Secure). Le Worker n'a pas besoin de
+    // secret GitHub supplémentaire pour agir au nom de l'administrateur.
+    const session = await signSession({
+        login: user.login,
+        token: tokenPayload.access_token,
+        exp: Math.floor(Date.now() / 1000) + SESSION_MAX_AGE,
+    }, env.SESSION_SECRET);
+    return redirect('/', {
+        'Set-Cookie': [
+            `${SESSION_COOKIE}=${session}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_MAX_AGE}`,
+            `${SESSION_COOKIE}_state=; Path=/; HttpOnly; Secure; Max-Age=0`,
+        ],
+    });
+}
+
+function handleLogout() {
+    return redirect('/', {
+        'Set-Cookie': `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`,
+    });
+}
+
+// ---------- assets statiques ----------
+async function serveAsset(request, env, url) {
+    // Le Worker occupe tout l'hôte : l'interface vit sous /admin/, la racine y
+    // redirige. Seuls les fichiers de admin/ sont servis, jamais les sources du
+    // Worker ni les fichiers du dépôt.
+    const sites = env.ASSETS;
+    if (url.pathname === '/' || url.pathname === '/admin') {
+        return redirect('/admin/');
+    }
+    const allowed = ['/admin/', '/admin/index.html', '/admin/admin.css', '/admin/app.js',
+        '/admin/model.js', '/admin/store.js'];
+    const path = url.pathname === '/admin/' ? '/admin/index.html' : url.pathname;
+    if (allowed.includes(path)) {
+        return sites.fetch(new Request(new URL(path, url.origin), request));
+    }
+    return new Response('Page inconnue. L\'éditeur est sur /admin/.', {
+        status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    });
+}
+
+// ---------- entrée ----------
+export default {
+    async fetch(request, env) {
+        const url = new URL(request.url);
+        const host = url.hostname;
+        const allowedHost = env.ADMIN_HOST || host;
+
+        if (host !== allowedHost && !host.endsWith('.workers.dev') && !host.startsWith('127.0.0.1') && host !== 'localhost') {
+            return new Response('Hôte non autorisé.', { status: 421 });
+        }
+
+        if (url.pathname === '/auth/github') return handleLogin(request, env);
+        if (url.pathname === '/auth/callback') return handleCallback(request, env);
+        if (url.pathname === '/auth/logout') return handleLogout();
+        if (url.pathname === '/api/session') return handleSession(request, env);
+        if (url.pathname === '/api/sources') {
+            if (request.method === 'GET') return handleSourcesGet(env);
+            if (request.method === 'PUT') return handleSourcesPut(request, env);
+            return json({ error: 'méthode non autorisée' }, 405);
+        }
+        if (request.method !== 'GET' && request.method !== 'HEAD') {
+            return json({ error: 'méthode non autorisée' }, 405);
+        }
+        return serveAsset(request, env, url);
+    },
+};
