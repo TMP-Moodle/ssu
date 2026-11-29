@@ -217,66 +217,93 @@ async function handleSourcesGet(env) {
 }
 
 /**
- * Met à jour derniere-verification.json ou textes.json.
- * body : { verification?: {date, heure}, textes?: objet textes complet }
- * Git d'abord (source de vérité), KV ensuite pour la préversion.
+ * Met à jour le bandeau de disponibilité.
+ *
+ * body : { source?: 'tmp'|'ssu', verification?: {date, heure} }
+ *
+ * Une seule scriture de fichier par action, et celle-ci part toujours de la
+ * version réellement présente sur la branche (relue juste avant le commit) :
+ * deux clics rapprochés ne peuvent donc plus se réécraser l'un l'autre.
  */
 async function handleMetaPut(request, env) {
     const session = await loadSession(env, request);
     if (!session) return json({ error: 'authentification requise' }, 401);
     let body;
     try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
-    const cibles = Object.keys(META_FILES).filter(key => body && body[key] !== undefined);
-    if (!cibles.length) return json({ error: 'rien à mettre à jour' }, 400);
 
-    const resultats = {};
-    for (const cle of cibles) {
-        const chemin = META_FILES[cle];
-        const valeur = body[cle];
-        const contenu = JSON.stringify(valeur, null, 2) + '\n';
-        // contrôle minimal selon le fichier
-        if (cle === 'verification') {
-            if (typeof valeur?.date !== 'string' || typeof valeur?.heure !== 'string') {
-                return json({ error: 'date et heure requises' }, 400);
-            }
-            if (!/^\d{2}\/\d{2}\/\d{4}$/.test(valeur.date)) {
-                return json({ error: 'date attendue au format JJ/MM/AAAA' }, 400);
-            }
-        } else if (cle === 'textes') {
-            if (!valeur || typeof valeur !== 'object' || !valeur.messages) {
-                return json({ error: 'textes incomplets' }, 400);
-            }
+    const source = body?.source;
+    const verification = body?.verification;
+    if (source !== undefined && source !== 'tmp' && source !== 'ssu') {
+        return json({ error: 'source attendue : tmp ou ssu' }, 400);
+    }
+    if (verification !== undefined) {
+        if (typeof verification?.date !== 'string' || typeof verification?.heure !== 'string') {
+            return json({ error: 'date et heure requises' }, 400);
         }
-        const courant = await github(env, 'GET',
+        if (!/^\d{2}\/\d{2}\/\d{4}$/.test(verification.date) || !/^\d{1,2}h\d{2}$/.test(verification.heure)) {
+            return json({ error: 'formats attendus : JJ/MM/AAAA et hhmm' }, 400);
+        }
+    }
+    if (source === undefined && verification === undefined) {
+        return json({ error: 'rien à mettre à jour' }, 400);
+    }
+
+    const lire = async (chemin) => {
+        const r = await github(env, 'GET',
             `/repos/${REPO.owner}/${REPO.repo}/contents/${chemin}?ref=${REPO.branch}`, null, session.token);
-        if (courant.status !== 200) {
-            return json({ error: `lecture ${chemin} : GitHub ${courant.status}` }, 502);
-        }
-        const commit = await github(env, 'PUT', `/repos/${REPO.owner}/${REPO.repo}/contents/${chemin}`, {
-            message: cle === 'verification'
-                ? `Vérification du ${valeur.date} à ${valeur.heure}`
-                : 'Met à jour le bandeau de disponibilité',
-            content: encodeBase64Content(contenu),
-            sha: courant.payload.sha,
+        if (r.status !== 200) throw new Error(`${chemin} : GitHub ${r.status}`);
+        return { contenu: JSON.parse(decodeBase64Content(r.payload.content)), sha: r.payload.sha };
+    };
+    const ecrire = async (chemin, valeur, message, sha) => {
+        const r = await github(env, 'PUT', `/repos/${REPO.owner}/${REPO.repo}/contents/${chemin}`, {
+            message,
+            content: encodeBase64Content(JSON.stringify(valeur, null, 2) + '\n'),
+            sha,
             branch: REPO.branch,
             committer: {
                 name: session.login ? `${session.login} (admin TMP)` : 'admin TMP',
                 email: 'admin@korch.app',
             },
         }, session.token);
-        if (commit.status !== 200 && commit.status !== 201) {
-            return json({ error: `écriture ${chemin} : GitHub ${commit.status}` }, 502);
-        }
-        resultats[cle] = { commit: commit.payload.commit.sha, sha: commit.payload.content.sha };
-        if (env.SESSION_STORE) {
-            try {
-                await env.SESSION_STORE.put(`preview:${cle === 'verification' ? 'verification' : 'textes'}`, contenu);
-            } catch (error) {
-                await trace(env, 'kv', { resultat: 'meta non publiée', detail: String(error) });
+        if (r.status !== 200 && r.status !== 201) throw new Error(`${chemin} : GitHub ${r.status}`);
+        return r.payload;
+    };
+
+    try {
+        const resultats = {};
+        if (verification !== undefined) {
+            const { sha } = await lire(META_FILES.verification);
+            const commit = await ecrire(META_FILES.verification, verification,
+                `Vérification du ${verification.date} à ${verification.heure}`, sha);
+            resultats.verification = { commit: commit.commit.sha };
+            if (env.SESSION_STORE) {
+                await env.SESSION_STORE.put('preview:verification',
+                    JSON.stringify(verification, null, 2) + '\n');
             }
         }
+        if (source !== undefined) {
+            // textes.json est relu au moment même de l'écriture : la seule clé
+            // modifiée est le titre du bandeau, le reste vient du dépôt.
+            const { contenu, sha } = await lire(META_FILES.textes);
+            if (!contenu.messages) contenu.messages = {};
+            contenu.messages.disponibilite_titre = source === 'ssu'
+                ? 'TMP Moodle sera bientôt mis à jour.'
+                : 'TMP Moodle est à jour avec Moodle SSU';
+            const commit = await ecrire(META_FILES.textes, contenu,
+                source === 'ssu'
+                    ? 'Bandeau : annonce Moodle SSU en avance'
+                    : 'Bandeau : TMP Moodle à jour', sha);
+            resultats.textes = { commit: commit.commit.sha };
+            if (env.SESSION_STORE) {
+                await env.SESSION_STORE.put('preview:textes',
+                    JSON.stringify(contenu, null, 2) + '\n');
+            }
+        }
+        return json(resultats);
+    } catch (error) {
+        await trace(env, 'meta', { resultat: 'échec', detail: String(error) });
+        return json({ error: String(error) }, 502);
     }
-    return json(resultats);
 }
 
 // Lecture du bandeau : renvoie l'état courant + la valeur à afficher.

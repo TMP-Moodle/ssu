@@ -86,14 +86,17 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if self.path == '/api/meta':
             with LOCK:
+                # même contrat que le Worker : une seule clé modifiée par action
                 if 'verification' in corps:
                     STATE['derniere-verification.json']['text'] = json.dumps(corps['verification'], indent=2) + '\n'
-                if 'textes' in corps:
-                    STATE['textes.json']['text'] = json.dumps(corps['textes'], ensure_ascii=False, indent=2) + '\n'
+                if corps.get('source') in ('tmp', 'ssu'):
+                    textes = json.loads(STATE['textes.json']['text'])
+                    textes['messages']['disponibilite_titre'] = (
+                        'TMP Moodle sera bientôt mis à jour.' if corps['source'] == 'ssu'
+                        else 'TMP Moodle est à jour avec Moodle SSU')
+                    STATE['textes.json']['text'] = json.dumps(textes, ensure_ascii=False, indent=2) + '\n'
                 COMMITS['n'] += 1
-                self._json({'commit': 'c%03d' % COMMITS['n'],
-                            'verification': json.loads(STATE['derniere-verification.json']['text']),
-                            'textes': json.loads(STATE['textes.json']['text'])})
+                self._json({'commit': 'c%03d' % COMMITS['n']})
             return
         nom = self._fichier()
         if nom:

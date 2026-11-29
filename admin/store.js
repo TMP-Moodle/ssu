@@ -231,17 +231,29 @@ const Store = {
         }
         if (!Store.token) throw new AuthError('Jeton GitHub requis.');
         const resultats = {};
-        for (const [cle, valeur] of Object.entries(corps)) {
-            const chemin = cle === 'verification' ? 'derniere-verification.json' : 'textes.json';
-            const courant = await githubFetch('GET', null, Store.token, chemin);
-            const contenu = JSON.stringify(valeur, null, 2) + '\n';
+        if (corps.verification) {
+            const courant = await githubFetch('GET', null, Store.token, 'derniere-verification.json');
+            const contenu = JSON.stringify(corps.verification, null, 2) + '\n';
             const payload = await githubFetch('PUT', {
-                message: message || `Met à jour ${chemin}`,
-                content: encodeBase64(contenu),
-                sha: courant.sha,
-                branch: REPO.branch,
-            }, Store.token, chemin);
-            resultats[cle] = { commit: payload.commit.sha };
+                message: message || 'Vérification', content: encodeBase64(contenu),
+                sha: courant.sha, branch: REPO.branch,
+            }, Store.token, 'derniere-verification.json');
+            resultats.verification = { commit: payload.commit.sha };
+        }
+        if (corps.source) {
+            // Relit textes.json juste avant : seule la clé du bandeau est changée.
+            const courant = await githubFetch('GET', null, Store.token, 'textes.json');
+            const contenu = JSON.parse(decodeBase64(courant.content));
+            if (!contenu.messages) contenu.messages = {};
+            contenu.messages.disponibilite_titre = corps.source === 'ssu'
+                ? 'TMP Moodle sera bientôt mis à jour.'
+                : 'TMP Moodle est à jour avec Moodle SSU';
+            const payload = await githubFetch('PUT', {
+                message: message || 'Bandeau de disponibilité',
+                content: encodeBase64(JSON.stringify(contenu, null, 2) + '\n'),
+                sha: courant.sha, branch: REPO.branch,
+            }, Store.token, 'textes.json');
+            resultats.textes = { commit: payload.commit.sha };
         }
         return resultats;
     },

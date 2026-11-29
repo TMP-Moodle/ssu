@@ -213,29 +213,28 @@ function maintenant() {
 }
 
 async function ecrireBandeau(source) {
-    const textes = JSON.parse(JSON.stringify(dispo.textes || {}));
-    if (!textes.messages) textes.messages = {};
-    textes.messages.disponibilite_titre = source === 'ssu' ? AVIS_EN_AVANCE : ETAT_AJOUR;
-    const verification = source === 'tmp' ? maintenant() : (dispo.verification || maintenant());
+    // On n'envoie que l'intention : le Worker relit le fichier et n'écrit que la
+    // clé concernée, ce qui évite d'écraser un autre réglage fait entre-temps.
+    const verification = source === 'tmp' ? maintenant() : null;
     // Mise à jour immédiate de l'affichage : l'écriture distante se termine
     // ensuite, sans bloquer le clic sur le segment.
-    const precedent = { verification: dispo.verification, textes: dispo.textes, source: dispo.source };
-    dispo.verification = verification;
-    dispo.textes = textes;
+    const precedent = { verification: dispo.verification, source: dispo.source };
+    if (verification) dispo.verification = verification;
     dispo.source = source;
     renderDispo();
     $('#dispo').classList.add('is-saving');
     try {
-        await Store.metaSave({ verification, textes }, source === 'ssu'
+        const corps = { source };
+        if (verification) corps.verification = verification;
+        await Store.metaSave(corps, source === 'ssu'
             ? 'Annonce Moodle SSU en avance'
-            : 'TMP Moodle à jour, vérifié à ' + verification.heure);
+            : 'TMP Moodle à jour');
         const message = source === 'ssu'
             ? 'Bandeau réglé sur « SSU en avance ».'
-            : `Bandeau réglé sur « à jour », vérifié le ${verification.date} à ${verification.heure}.`;
+            : `Bandeau réglé sur « à jour », vérifié le ${dispo.verification.date} à ${dispo.verification.heure}.`;
         flash(message);
     } catch (error) {
         dispo.verification = precedent.verification;
-        dispo.textes = precedent.textes;
         dispo.source = precedent.source;
         renderDispo();
         alert('Mise à jour impossible : ' + error.message);
