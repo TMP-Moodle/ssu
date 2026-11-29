@@ -1,0 +1,58 @@
+name: Régénérer le site après une modification
+
+# Toute modification de sources.json, textes.json ou derniere-verification.json
+# qui n'est pas passée par le hook local (API GitHub, éditeur web, modification
+# faite depuis GitHub) laisse version.json inchangé : le chargeur de cache du
+# site ne voit alors aucune nouvelle version et les visiteurs gardent l'ancien
+# contenu. Ce workflow régénère version-simplifiee.html et version.json puis les
+# commite, ce qui déclenche la republication de GitHub Pages.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - sources.json
+      - textes.json
+      - derniere-verification.json
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: regenerer-site
+  cancel-in-progress: false
+
+jobs:
+  regenerer:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+
+      - name: Installer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Régénérer la page simplifiée et la version
+        run: python3 scripts/generate-static.py
+
+      - name: Vérifier que le résultat est valide
+        run: |
+          python3 scripts/test-version.py
+          node --test scripts/test-updates.js
+
+      - name: Commiter les fichiers générés
+        run: |
+          if git diff --quiet -- version-simplifiee.html version.json; then
+            echo "Déjà à jour, rien à commiter."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add version-simplifiee.html version.json
+          git commit -m "Régénère la version du site [skip ci]"
+          git push

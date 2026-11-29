@@ -1,0 +1,74 @@
+name: Déployer sur GitHub Pages
+
+# La publication passe par un artefact construit à partir de main : elle ne
+# dépend ni d'un second travail chargé de commiter, ni d'une branche gh-pages.
+# Le site est publié après le commit « Régénère la version du site » du
+# workflow regenerer.yml, qui garantit un version.json à jour.
+
+on:
+  push:
+    branches: [main]
+  workflow_run:
+    workflows: ["Régénérer le site après une modification"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+
+      - name: Installer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Vérifier les données et régénérer
+        run: |
+          python3 scripts/generate-static.py
+          python3 scripts/test-version.py
+
+      - name: Préparer les fichiers publics
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil
+
+          output = Path('_site')
+          output.mkdir(exist_ok=True)
+          for name in ('index.html', 'index.css', 'courses.js', 'textes.js', 'textes.json',
+                       'derniere-verification.json', 'theme.js', 'sources-format.js',
+                       'sources.json', 'manifest.webmanifest', 'version.json',
+                       'version-simplifiee.html', 'preview.png'):
+              shutil.copyfile(name, output / name)
+          shutil.copytree('icons', output / 'icons', dirs_exist_ok=True)
+          PY
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publier sur GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
