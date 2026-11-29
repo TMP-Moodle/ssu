@@ -19,6 +19,28 @@ const LOCAL_KEY = {
     mode: 'tmp-moodle:admin:mode',
 };
 
+// Certains contextes de développement bloquent localStorage (accès refusé).
+// Un stockage mémoire garde alors l'interface utilisable jusqu'au rechargement.
+const memoryStorage = (() => {
+    const data = new Map();
+    return {
+        getItem: key => (data.has(key) ? data.get(key) : null),
+        setItem: (key, value) => { data.set(key, String(value)); },
+        removeItem: key => { data.delete(key); },
+    };
+})();
+
+const safeStorage = (() => {
+    try {
+        const probe = 'tmp-moodle:admin:probe';
+        window.safeStorage.setItem(probe, '1');
+        window.safeStorage.removeItem(probe);
+        return window.localStorage;
+    } catch {
+        return memoryStorage;
+    }
+})();
+
 class ConflictError extends Error {
     constructor(message) { super(message); this.name = 'ConflictError'; }
 }
@@ -27,8 +49,11 @@ class AuthError extends Error {
 }
 
 function detectMode() {
-    const saved = localStorage.getItem(LOCAL_KEY.mode);
+    const saved = safeStorage.getItem(LOCAL_KEY.mode);
     if (saved === 'worker' || saved === 'direct') return saved;
+    // Développement local (Live Server, python -m http.server) : écriture directe.
+    const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+    if (local) return 'direct';
     // Servi par le Worker admin.korch.app : l'API est disponible à la racine.
     return location.protocol.startsWith('http') && !/(^|\.)github\.io$/.test(location.hostname)
         ? 'worker'
@@ -80,13 +105,13 @@ const Store = {
 
     setMode(mode) {
         Store.mode = mode;
-        localStorage.setItem(LOCAL_KEY.mode, mode);
+        safeStorage.setItem(LOCAL_KEY.mode, mode);
     },
 
-    get token() { return localStorage.getItem(LOCAL_KEY.token) || ''; },
+    get token() { return safeStorage.getItem(LOCAL_KEY.token) || ''; },
     setToken(value) {
-        if (value) localStorage.setItem(LOCAL_KEY.token, value);
-        else localStorage.removeItem(LOCAL_KEY.token);
+        if (value) safeStorage.setItem(LOCAL_KEY.token, value);
+        else safeStorage.removeItem(LOCAL_KEY.token);
     },
 
     async session() {
@@ -148,22 +173,22 @@ const Store = {
 
     // ---------- brouillons locaux ----------
     readDrafts() {
-        try { return JSON.parse(localStorage.getItem(LOCAL_KEY.drafts) || '{}'); } catch { return {}; }
+        try { return JSON.parse(safeStorage.getItem(LOCAL_KEY.drafts) || '{}'); } catch { return {}; }
     },
     writeDraft(slot, text) {
         const drafts = Store.readDrafts();
         drafts[slot] = { text, savedAt: new Date().toISOString() };
-        localStorage.setItem(LOCAL_KEY.drafts, JSON.stringify(drafts));
+        safeStorage.setItem(LOCAL_KEY.drafts, JSON.stringify(drafts));
     },
     dropDraft(slot) {
         const drafts = Store.readDrafts();
         delete drafts[slot];
-        localStorage.setItem(LOCAL_KEY.drafts, JSON.stringify(drafts));
+        safeStorage.setItem(LOCAL_KEY.drafts, JSON.stringify(drafts));
     },
-    get theme() { return localStorage.getItem(LOCAL_KEY.theme) || ''; },
+    get theme() { return safeStorage.getItem(LOCAL_KEY.theme) || ''; },
     set theme(value) {
-        if (value) localStorage.setItem(LOCAL_KEY.theme, value);
-        else localStorage.removeItem(LOCAL_KEY.theme);
+        if (value) safeStorage.setItem(LOCAL_KEY.theme, value);
+        else safeStorage.removeItem(LOCAL_KEY.theme);
     },
 };
 

@@ -1,6 +1,18 @@
 /* Interface d'édition de sources.json. */
 'use strict';
 
+// sessionStorage peut être indisponible (navigation privée stricte) : on tolère.
+const sessionStore = (() => {
+    try {
+        window.sessionStore.setItem('tmp-moodle:admin:probe', '1');
+        window.sessionStorage.removeItem('tmp-moodle:admin:probe');
+        return window.sessionStorage;
+    } catch {
+        const data = new Map();
+        return { getItem: k => (data.has(k) ? data.get(k) : null), setItem: (k, v) => data.set(k, String(v)), removeItem: k => data.delete(k) };
+    }
+})();
+
 const state = {
     original: null,      // objet tel que chargé
     data: null,          // copie de travail
@@ -162,7 +174,7 @@ function renderSession(session) {
 }
 
 function restoreSelection() {
-    const saved = sessionStorage.getItem('tmp-moodle:admin:selection');
+    const saved = sessionStore.getItem('tmp-moodle:admin:selection');
     if (saved) {
         try {
             const parsed = JSON.parse(saved);
@@ -242,7 +254,7 @@ function renderTree() {
 
 function select(sel) {
     state.selection = sel;
-    sessionStorage.setItem('tmp-moodle:admin:selection', JSON.stringify(sel));
+    sessionStore.setItem('tmp-moodle:admin:selection', JSON.stringify(sel));
     renderAll();
 }
 
