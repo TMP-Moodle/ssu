@@ -117,23 +117,20 @@ async function boot() {
     const needLogin = (Store.mode === 'worker' && !session.authenticated)
         || (Store.mode === 'direct' && !Store.token);
     if (needLogin) {
-        // Pas d'écran intermédiaire : on part directement chez GitHub. Le
-        // drapeau évite une boucle si le cookie ne s'installe pas.
-        if (Store.mode === 'worker' && sessionStore.getItem(REDIRECT_FLAG) !== '1') {
-            sessionStore.setItem(REDIRECT_FLAG, '1');
-            location.replace('/auth/github');
-            return;
-        }
-        showLocked(session);
+        // Pas de redirection automatique : elle masquait les échecs (après une
+        // connexion réussie mais un cookie perdu, la page bouclait sur GitHub).
+        // On affiche un écran de connexion explicite.
+        showLocked(session, sessionStore.getItem(REDIRECT_FLAG) === '1');
         return;
     }
-    sessionStore.removeItem(REDIRECT_FLAG);
+    sessionStore.setItem(REDIRECT_FLAG, '1');
     await loadFromGitHub(session);
+    sessionStore.removeItem(REDIRECT_FLAG);
 }
 
 // Écran affiché tant que l'administrateur n'est pas authentifié : rien du
 // tableau de bord n'est visible, on ne montre que le bouton de connexion.
-function showLocked(session) {
+function showLocked(session, justReturned = false) {
     setState('idle', 'Non connecté');
     $('#tree').replaceChildren(el('p', { class: 'empty-note' }, 'Connectez-vous pour accéder aux cours.'));
     $('#drafts').replaceChildren(el('p', { class: 'empty-note' }, '—'));
@@ -141,13 +138,21 @@ function showLocked(session) {
     $('#export-btn').disabled = true;
     $('#validate-btn').disabled = true;
     const content = $('#content');
-    content.replaceChildren(el('div', { class: 'banner info', style: 'max-width:520px;margin:60px auto' },
+    const blocks = [];
+    if (justReturned) {
+        blocks.push(el('div', { class: 'banner warn', style: 'margin:0 0 16px' },
+            'Vous revenez de GitHub, mais la session n\'a pas été conservée par ce navigateur. ',
+            'Le site fonctionne donc en lecture seule tant que la connexion n\'est pas reconnue.'));
+    }
+    blocks.push(el('div', { class: 'banner info', style: 'max-width:520px;margin:40px auto' },
         el('h1', { style: 'font-size:22px;margin:0 0 8px' }, 'Éditeur de cours'),
         el('p', { style: 'margin:0 0 16px' },
             'Cette page permet de modifier les cours du site. Une connexion GitHub est nécessaire.'),
         Store.mode === 'worker'
-            ? el('a', { class: 'btn btn-primary', href: '/auth/github' }, 'Se connecter avec GitHub')
+            ? el('a', { class: 'btn btn-primary', href: '/auth/github',
+                onclick: () => sessionStore.setItem(REDIRECT_FLAG, '1') }, 'Se connecter avec GitHub')
             : el('button', { class: 'btn btn-primary', type: 'button', onclick: () => openModeDialog() }, 'Saisir un jeton GitHub')));
+    content.replaceChildren(...blocks);
     $('#sidebar').hidden = true;
     $('#savebar').hidden = true;
 }
