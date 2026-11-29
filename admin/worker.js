@@ -162,12 +162,14 @@ async function readDiag(env) {
 
 // ---------- GitHub ----------
 async function github(env, method, path, body, token) {
-    const auth = token || env.GITHUB_TOKEN;
+    // token === null : requête anonyme (lecture d'un dépôt public). Sinon on
+    // utilise le jeton fourni, ou celui de l'environnement s'il existe.
+    const auth = token === null ? null : (token || env.GITHUB_TOKEN);
     const response = await fetch(API + path, {
         method,
         headers: {
             Accept: 'application/vnd.github+json',
-            Authorization: `Bearer ${auth}`,
+            ...(auth ? { Authorization: `Bearer ${auth}` } : {}),
             'User-Agent': 'tmp-moodle-admin',
             'X-GitHub-Api-Version': '2022-11-28',
             ...(body ? { 'Content-Type': 'application/json' } : {}),
@@ -299,6 +301,7 @@ async function handleMetaPut(request, env) {
                     JSON.stringify(contenu, null, 2) + '\n');
             }
         }
+        metaCache = { valeur: null, at: 0 };
         return json(resultats);
     } catch (error) {
         await trace(env, 'meta', { resultat: 'échec', detail: String(error) });
@@ -307,19 +310,34 @@ async function handleMetaPut(request, env) {
 }
 
 // Lecture du bandeau : renvoie l'état courant + la valeur à afficher.
-async function handleMetaGet(env) {
+// Cache court côté Worker : deux lectures rapprochées renvoient le même état.
+// raw.githubusercontent.com est proscrit ici : ses caches CDN se désynchronisent
+// (mesuré : deux réponses contradictoires à 20 s d'intervalle), ce qui faisait
+// « revenir » le bandeau à son ancienne valeur au rechargement.
+let metaCache = { valeur: null, at: 0 };
+const META_TTL_MS = 10 * 1000;
+
+async function handleMetaGet(env, request) {
+    if (metaCache.valeur && Date.now() - metaCache.at < META_TTL_MS) {
+        return json(metaCache.valeur);
+    }
+    // Lecture via l'API Contents (jamais raw : ses caches CDN se désynchronisent).
+    // On utilise la session de l'administrateur quand elle existe, sinon une
+    // requête anonyme — limitée à 60/heure, d'où le cache de 10 s ci-dessus.
+    const session = await loadSession(env, request);
     const lire = async (chemin) => {
-        const r = await fetch(
-            `https://raw.githubusercontent.com/${REPO.owner}/${REPO.repo}/${REPO.branch}/${chemin}?t=${Date.now()}`,
-            { headers: { 'User-Agent': 'tmp-moodle-admin' } });
-        if (r.status !== 200) throw new Error(`${chemin} : HTTP ${r.status}`);
-        return JSON.parse(await r.text());
+        const r = await github(env, 'GET',
+            `/repos/${REPO.owner}/${REPO.repo}/contents/${chemin}?ref=${REPO.branch}`,
+            null, session ? session.token : null);
+        if (r.status !== 200) throw new Error(`${chemin} : GitHub ${r.status}`);
+        return JSON.parse(decodeBase64Content(r.payload.content));
     };
     try {
         const [verification, textes] = await Promise.all([
             lire(META_FILES.verification), lire(META_FILES.textes),
         ]);
-        return json({ verification, textes });
+        metaCache = { valeur: { verification, textes }, at: Date.now() };
+        return json(metaCache.valeur);
     } catch (error) {
         return json({ error: String(error) }, 502);
     }
@@ -527,7 +545,7 @@ export default {
         if (url.pathname === '/api/session') return handleSession(request, env);
         if (url.pathname === '/api/diag') return json({ events: await readDiag(env) });
         if (url.pathname === '/api/meta') {
-            if (request.method === 'GET') return handleMetaGet(env);
+            if (request.method === 'GET') return handleMetaGet(env, request);
             if (request.method === 'PUT') return handleMetaPut(request, env);
             return json({ error: 'méthode non autorisée' }, 405);
         }
