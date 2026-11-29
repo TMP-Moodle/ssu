@@ -245,20 +245,16 @@ function handleLogout() {
 
 // ---------- assets statiques ----------
 async function serveAsset(request, env, url) {
-    // Le Worker occupe tout l'hôte : l'interface vit sous /admin/, la racine y
-    // redirige. Seuls les fichiers de admin/ sont servis, jamais les sources du
-    // Worker ni les fichiers du dépôt.
+    // Le Worker occupe tout l'hôte : l'interface vit à la racine. Seuls ses
+    // propres fichiers sont servis, jamais les sources du Worker.
     const sites = env.ASSETS;
-    if (url.pathname === '/' || url.pathname === '/admin') {
-        return redirect('/admin/');
-    }
-    const allowed = ['/admin/', '/admin/index.html', '/admin/admin.css', '/admin/app.js',
-        '/admin/model.js', '/admin/store.js'];
-    const path = url.pathname === '/admin/' ? '/admin/index.html' : url.pathname;
+    const allowed = ['/', '/index.html', '/admin.css', '/app.js', '/model.js', '/store.js'];
+    const path = url.pathname;
     if (allowed.includes(path)) {
-        return sites.fetch(new Request(new URL(path, url.origin), request));
+        const asset = path === '/' ? '/index.html' : path;
+        return sites.fetch(new Request(new URL(asset, url.origin), request));
     }
-    return new Response('Page inconnue. L\'éditeur est sur /admin/.', {
+    return new Response('Page inconnue.', {
         status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' },
     });
 }
