@@ -170,7 +170,10 @@ def read_sources(text):
                 columns.extend([key, key + '_date'])
             result = dict.fromkeys(columns, '')
             result['semestre'] = sem
-            result['id'] = string(item.get('id'), 'id')
+            # Un semestre qui ne porte que des ressources communes n'a pas d'id :
+            # seul le validateur de l'éditeur tolérait son absence.
+            if 'id' in item:
+                result['id'] = string(item.get('id'), 'id')
             if ue is not None:
                 result.update(ue_numero=string(ue.get('numero'), 'ue.numero'),
                               ue_nom=string(ue.get('nom'), 'ue.nom'),
