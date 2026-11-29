@@ -217,24 +217,30 @@ async function ecrireBandeau(source) {
     if (!textes.messages) textes.messages = {};
     textes.messages.disponibilite_titre = source === 'ssu' ? AVIS_EN_AVANCE : ETAT_AJOUR;
     const verification = source === 'tmp' ? maintenant() : (dispo.verification || maintenant());
-    const boutons = ['#seg-tmp', '#seg-ssu', '#dispo-refresh'].map(id => $(id));
-    boutons.forEach(b => { b.disabled = true; });
+    // Mise à jour immédiate de l'affichage : l'écriture distante se termine
+    // ensuite, sans bloquer le clic sur le segment.
+    const precedent = { verification: dispo.verification, textes: dispo.textes, source: dispo.source };
+    dispo.verification = verification;
+    dispo.textes = textes;
+    dispo.source = source;
+    renderDispo();
+    $('#dispo').classList.add('is-saving');
     try {
         await Store.metaSave({ verification, textes }, source === 'ssu'
             ? 'Annonce Moodle SSU en avance'
             : 'TMP Moodle à jour, vérifié à ' + verification.heure);
-        dispo.verification = verification;
-        dispo.textes = textes;
-        dispo.source = source;
-        renderDispo();
         const message = source === 'ssu'
             ? 'Bandeau réglé sur « SSU en avance ».'
             : `Bandeau réglé sur « à jour », vérifié le ${verification.date} à ${verification.heure}.`;
         flash(message);
     } catch (error) {
+        dispo.verification = precedent.verification;
+        dispo.textes = precedent.textes;
+        dispo.source = precedent.source;
+        renderDispo();
         alert('Mise à jour impossible : ' + error.message);
     } finally {
-        boutons.forEach(b => { b.disabled = false; });
+        $('#dispo').classList.remove('is-saving');
         renderDispo();
     }
 }
