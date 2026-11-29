@@ -221,6 +221,13 @@ async function handleSourcesPut(request, env) {
     try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
     const { text, message } = body || {};
     if (typeof text !== 'string' || !text.trim()) return json({ error: 'contenu manquant' }, 400);
+    // Refuse un texte doublement encodé (« Ã© » au lieu de « é ») : le corriger
+    // silencieusement masquerait un bug côté navigateur.
+    const suspicious = (text.match(/[\u00c3\u00c2][\u0080-\u00bf]/g) || []).length;
+    if (suspicious > 0) {
+        await trace(env, 'encodage', { resultat: 'refusé', occurrences: suspicious });
+        return json({ error: 'encodage', message: 'Le contenu reçu semble mal encodé. Rechargez la page puis réessayez.' }, 422);
+    }
     // Le sha est toujours relu juste avant l'écriture : la version affichée au
     // client ne sert qu'à détecter un conflit, jamais à autoriser un écrasement.
     const current = await github(env, 'GET',
@@ -256,6 +263,9 @@ async function handleSourcesPut(request, env) {
     // KV ensuite. Un échec KV n'annule pas le commit, il est seulement tracé.
     if (env.SESSION_STORE) {
         try {
+            // Détecte un double encodage UTF-8 -> latin-1 (« Ã© » au lieu de « é »).
+            const doubleEncode = (text.match(/[\u00c3\u00c2][\u0080-\u00bf]/g) || []).length;
+            await trace(env, 'encodage', { resultat: doubleEncode ? 'double encodage' : 'ok', occurrences: doubleEncode });
             await env.SESSION_STORE.put('preview:sources', text);
             await env.SESSION_STORE.put('preview:updated', new Date().toISOString());
         } catch (error) {

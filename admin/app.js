@@ -439,7 +439,15 @@ function renderCourse(semester, ue, course) {
 
     // --- identité ---
     const ident = el('div', { class: 'field-grid' });
-    ident.appendChild(field('Titre du cours', textInput(course.nom, value => { course.nom = value; markDirty(); renderTree(); }), { wide: true }));
+    // Le titre met à jour l'en-tête et l'arborescence sans reconstruire le
+    // formulaire : le champ garde le focus pendant la saisie.
+    ident.appendChild(field('Titre du cours', textInput(course.nom, value => {
+        course.nom = value;
+        markDirty();
+        renderTree();
+        const title = document.querySelector('#content h1');
+        if (title) title.textContent = courseLabel(course);
+    }), { wide: true }));
     ident.appendChild(field('Identifiant', textInput(course.id, value => { course.id = value.trim(); markDirty(); }, { spellcheck: 'false' }), { help: 'Format S3_UE2.8_COURS1 ; groupe possible : S3_UE2.8_COURS1ET2' }));
     ident.appendChild(field('Numéro dans l\'UE', el('input', {
         type: 'number', min: '1', value: course.numero ?? 1,
