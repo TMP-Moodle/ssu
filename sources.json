@@ -1082,6 +1082,21 @@
               "information": "Pas encore de ressources"
             }
           ]
+        },
+        {
+          "numero": "0.0",
+          "nom": "CETTE UE EST FICTIVE : héhé",
+          "cours": [
+            {
+              "id": "S3_UE0.0_COURS1",
+              "numero": 1,
+              "nom": "Ce cours n'existe pas : héhé",
+              "date": "",
+              "presentiel": false,
+              "visio": false,
+              "information": ""
+            }
+          ]
         }
       ]
     },
