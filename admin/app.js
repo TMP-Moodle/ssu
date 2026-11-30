@@ -193,14 +193,23 @@ async function chargerBandeau() {
 function renderDispo() {
     const tmp = $('#seg-tmp'), ssu = $('#seg-ssu'), refresh = $('#dispo-refresh');
     if (!tmp) return;
-    tmp.setAttribute('aria-pressed', String(dispo.source === 'tmp'));
-    ssu.setAttribute('aria-pressed', String(dispo.source === 'ssu'));
-    // L'heure ne se rafraîchit que si TMP Moodle est la source affichée.
-    refresh.disabled = dispo.source !== 'tmp';
+    const surTmp = dispo.source === 'tmp';
+    tmp.setAttribute('aria-pressed', String(surTmp));
+    ssu.setAttribute('aria-pressed', String(!surTmp));
+
+    // La date affichée est celle réellement utilisée par le bandeau du site.
+    // Avec SSU, il n'y a pas de vérification à montrer : on énonce la situation.
     const verif = dispo.verification;
-    refresh.title = dispo.source !== 'tmp'
-        ? "Disponible seulement quand TMP Moodle est sélectionné"
-        : `Dernière vérification : ${verif ? verif.date + ' à ' + verif.heure : 'inconnue'} — cliquer pour actualiser`;
+    const bloc = $('#verif');
+    bloc.dataset.etat = surTmp ? 'tmp' : 'ssu';
+    $('#verif-valeur').textContent = verif ? `${verif.date} à ${verif.heure}` : 'inconnue';
+    $('#verif-note').textContent = surTmp
+        ? 'Dernière vérification'
+        : 'Moodle SSU est en avance sur TMP Moodle';
+    refresh.disabled = !surTmp;
+    refresh.title = surTmp
+        ? `Inscrire la date et l'heure actuelles${verif ? ' (actuellement ' + verif.date + ' à ' + verif.heure + ')' : ''}`
+        : 'La vérification ne concerne que TMP Moodle';
     $('#dispo-label').textContent = 'Bandeau :';
 }
 

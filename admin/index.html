@@ -18,7 +18,13 @@
         <span class="segmented-label" id="dispo-label">Source&nbsp;:</span>
         <button class="seg-btn" id="seg-tmp" type="button" aria-pressed="true">TMP Moodle</button>
         <button class="seg-btn" id="seg-ssu" type="button" aria-pressed="false">SSU</button>
-        <button class="btn-icon" id="dispo-refresh" type="button" aria-label="Actualiser l'heure de vérification" title="Inscrire l'heure actuelle comme dernière vérification">⟳</button>
+    </div>
+    <div class="verif" id="verif" data-etat="tmp">
+        <button class="verif-btn" id="dispo-refresh" type="button" aria-label="Actualiser la date et l'heure de vérification" title="Inscrire la date et l'heure actuelles">⟳</button>
+        <span class="verif-texte">
+            <span class="verif-valeur" id="verif-valeur">—</span>
+            <span class="verif-note" id="verif-note">Dernière vérification</span>
+        </span>
     </div>
     <span class="topbar-spacer"></span>
     <button class="btn btn-sm" id="validate-btn" type="button" title="Relancer la validation complète">Vérifier</button>

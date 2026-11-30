@@ -11,6 +11,13 @@ const TITRES = {
     ssu: 'TMP Moodle sera bientôt mis à jour.',
 };
 
+// Sous-titre du bandeau. Avec SSU, aucune vérification n'a de sens : on énonce
+// la situation. Le gabarit {date}/{heure} est rempli par textes.js côté site.
+const SOUS_TITRES = {
+    tmp: 'Dernière vérification le {date} à {heure}.',
+    ssu: 'Moodle SSU est en avance sur TMP Moodle',
+};
+
 const DATE_FR = /^\d{2}\/\d{2}\/\d{4}$/;
 const HEURE = /^\d{1,2}h\d{2}$/;
 
@@ -71,6 +78,7 @@ function appliquerBandeau(texteBrut, source) {
     }
     if (!doc.messages || typeof doc.messages !== 'object') doc.messages = {};
     doc.messages.disponibilite_titre = TITRES[source];
+    doc.messages.derniere_verification = SOUS_TITRES[source];
     return JSON.stringify(doc, null, 2) + String.fromCharCode(10);
 }
 
@@ -84,7 +92,7 @@ function jsonValide(texte) {
     }
 }
 
-const Meta = { TITRES, malEncode, validerMeta, appliquerBandeau, jsonValide };
+const Meta = { TITRES, SOUS_TITRES, malEncode, validerMeta, appliquerBandeau, jsonValide };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = Meta;
 if (typeof globalThis !== 'undefined') globalThis.META_ADMIN = Meta;

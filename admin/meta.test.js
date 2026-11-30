@@ -20,6 +20,20 @@ test('source ssu : le titre « bientôt mis à jour » est écrit', () => {
     assert.strictEqual(doc.messages.disponibilite_titre, 'TMP Moodle sera bientôt mis à jour.');
 });
 
+test('avec SSU, le sous-titre annonce l\'avance du Moodle SSU', () => {
+    const doc = JSON.parse(Meta.appliquerBandeau(TEXTES, 'ssu'));
+    assert.strictEqual(doc.messages.derniere_verification,
+        'Moodle SSU est en avance sur TMP Moodle');
+    assert.ok(!doc.messages.derniere_verification.includes('{date}'));
+});
+
+test('avec TMP, le sous-titre redevient le gabarit de vérification', () => {
+    const apresSsu = Meta.appliquerBandeau(TEXTES, 'ssu');
+    const doc = JSON.parse(Meta.appliquerBandeau(apresSsu, 'tmp'));
+    assert.strictEqual(doc.messages.derniere_verification,
+        'Dernière vérification le {date} à {heure}.');
+});
+
 test('le reste du fichier n\'est pas touché', () => {
     const doc = JSON.parse(Meta.appliquerBandeau(TEXTES, 'ssu'));
     assert.strictEqual(doc.site.nom, 'TMP Moodle');
