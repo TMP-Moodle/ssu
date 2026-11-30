@@ -217,12 +217,12 @@ async function handleSourcesPut(request, env) {
     if (typeof text !== 'string' || !text.trim()) return json({ error: 'contenu manquant' }, 400);
     // Refuse un texte doublement encodé (« Ã© » au lieu de « é ») : le corriger
     // silencieusement masquerait un bug côté navigateur.
-    const suspicious = (text.match(/[\u00c3\u00c2][\u0080-\u00bf]/g) || []).length;
+    const suspicious = META_ADMIN.malEncode(text);
     if (suspicious > 0) {
         await trace(env, 'encodage', { resultat: 'refusé', occurrences: suspicious });
         return json({ error: 'encodage', message: 'Le contenu reçu semble mal encodé. Rechargez la page puis réessayez.' }, 422);
     }
-    try { JSON.parse(text); } catch { return json({ error: 'contenu JSON invalide' }, 400); }
+    if (!META_ADMIN.jsonValide(text)) return json({ error: 'contenu JSON invalide' }, 400);
     if (!env.SESSION_STORE) return json({ error: 'KV non lié' }, 500);
 
     try {
@@ -263,44 +263,27 @@ async function handleMetaPut(request, env) {
     let body;
     try { body = await request.json(); } catch { return json({ error: 'JSON invalide' }, 400); }
 
-    const source = body?.source;
-    const verification = body?.verification;
-    if (source !== undefined && source !== 'tmp' && source !== 'ssu') {
-        return json({ error: 'source attendue : tmp ou ssu' }, 400);
-    }
-    if (verification !== undefined) {
-        if (typeof verification?.date !== 'string' || typeof verification?.heure !== 'string') {
-            return json({ error: 'date et heure requises' }, 400);
-        }
-        if (!/^\d{2}\/\d{2}\/\d{4}$/.test(verification.date) || !/^\d{1,2}h\d{2}$/.test(verification.heure)) {
-            return json({ error: 'formats attendus : JJ/MM/AAAA et hhmm' }, 400);
-        }
-    }
-    if (source === undefined && verification === undefined) {
-        return json({ error: 'rien à mettre à jour' }, 400);
-    }
+    // Règles partagées avec admin/meta.test.js : une seule implémentation.
+    const regle = META_ADMIN.validerMeta(body);
+    if (regle.erreurs.length) return json({ error: regle.erreurs.join(' · ') }, 400);
     if (!env.SESSION_STORE) return json({ error: 'KV non lié' }, 500);
 
-    const titre = source === undefined ? null
-        : source === 'ssu' ? 'TMP Moodle sera bientôt mis à jour.' : 'TMP Moodle est à jour avec Moodle SSU';
     try {
         const resultats = {};
-        if (titre !== null) {
-            // Les textes sont relus puis modifiés : le reste du fichier est préservé.
+        if (regle.source !== undefined) {
+            // textes.json relu puis modifié : le reste du fichier est préservé.
             const brut = await env.SESSION_STORE.get('textes');
-            const textes = brut ? JSON.parse(brut) : { messages: {} };
-            if (!textes.messages) textes.messages = {};
-            textes.messages.disponibilite_titre = titre;
-            await env.SESSION_STORE.put('textes', JSON.stringify(textes, null, 2) + String.fromCharCode(10));
+            await env.SESSION_STORE.put('textes', META_ADMIN.appliquerBandeau(brut, regle.source));
             resultats.textes = true;
         }
-        if (verification !== undefined) {
-            await env.SESSION_STORE.put('verification', JSON.stringify(verification, null, 2) + String.fromCharCode(10));
+        if (regle.verification !== undefined) {
+            const texte = JSON.stringify(regle.verification, null, 2) + String.fromCharCode(10);
+            await env.SESSION_STORE.put('verification', texte);
             resultats.verification = true;
         }
         await env.SESSION_STORE.put('updated', new Date().toISOString());
-        await trace(env, 'bandeau', { resultat: 'écrit', source: source ?? null,
-                                      verification: verification ?? null, par: session.login });
+        await trace(env, 'bandeau', { resultat: 'écrit', source: regle.source ?? null,
+                                      verification: regle.verification ?? null, par: session.login });
         return json(resultats);
     } catch (error) {
         await trace(env, 'bandeau', { resultat: 'échec', detail: String(error) });
