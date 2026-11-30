@@ -700,7 +700,7 @@ async function loadCourses() {
     try {
         await SiteTexts.ready;
         setupPreviousYearDialog();
-        const response = await fetch(globalThis.SiteAssets?.url('sources.json') || 'sources.json', { cache: 'no-store' });
+        const response = await fetch(globalThis.SiteAssets?.data('sources.json') || 'sources.json', { cache: 'no-store' });
         if (!response.ok) throw new Error(`Erreur HTTP ${response.status}`);
         const text = await response.json();
         const courses = readCourses(text);

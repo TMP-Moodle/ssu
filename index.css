@@ -560,6 +560,10 @@ a.daily-schedule-label:focus-visible { text-decoration: underline; text-decorati
 .resource-unavailable { border-style: dashed; background: transparent !important; color: var(--muted); }
 .availability-note strong { font-weight: 500; }
 .availability-icon { color: var(--muted); }
+.availability-note[data-etat="attente"] .availability-icon {
+    color: #b9832a; font-size: 1.15em; font-weight: 400;
+}
+[data-bs-theme="dark"] .availability-note[data-etat="attente"] .availability-icon { color: #e0b25c; }
 .theme-toggle, .course-links a.badge { transition: background-color .15s ease, border-color .15s ease; }
 @media (hover: hover) and (pointer: fine) {
     .course-accordion .accordion-button:hover { background: var(--soft); }
