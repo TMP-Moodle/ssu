@@ -104,82 +104,26 @@ async function saveSession(env, payload) {
     return signSession(payload, env.SESSION_SECRET);
 }
 
-async function loadSession(env, request) {
-    // Jeton d'abord (localStorage, insensible au blocage des cookies), cookie en
-    // repli pour les navigateurs qui l'acceptent.
-    const header = request.headers.get('Authorization') || '';
-    const bearer = header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : '';
-    const cookie = request.headers.get('Cookie') || '';
-    const match = cookie.match(new RegExp(`${SESSION_COOKIE}=([^;]+)`));
-    const value = bearer || (match ? match[1] : '');
-    if (!value) return null;
-    if (env.SESSION_STORE && !value.includes('.')) {
-        const raw = await env.SESSION_STORE.get('session:' + value);
-        if (!raw) return null;
-        try {
-            const payload = JSON.parse(raw);
-            if (!payload.exp || payload.exp < Date.now() / 1000) return null;
-            return payload;
-        } catch {
-            return null;
-        }
-    }
-    return readSession(request, env.SESSION_SECRET);
-}
-
-async function dropSession(env, request) {
-    const header = request.headers.get('Authorization') || '';
-    const bearer = header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : '';
-    const cookie = request.headers.get('Cookie') || '';
-    const match = cookie.match(new RegExp(`${SESSION_COOKIE}=([^;]+)`));
-    const value = bearer || (match ? match[1] : '');
-    if (env.SESSION_STORE && value && !value.includes('.')) {
-        await env.SESSION_STORE.delete('session:' + value);
-    }
-}
-
-// ---------- diagnostic ----------
-// Trace temporaire du retour OAuth, consultable sur /api/diag : permet de voir
-// pourquoi une connexion échoue sans accès à la console du navigateur.
-async function trace(env, event, detail) {
-    if (!env.SESSION_STORE) return;
-    const entry = { at: new Date().toISOString(), event, ...detail };
+// Cloudflare Access place un JWT signé sur chaque requête. La vérification
+// vit dans admin/access.js (testée avec de vraies clés RSA).
+async function sessionAccess(request) {
+    const jwt = request.headers.get('Cf-Access-Jwt-Assertion');
+    if (!jwt) return null;
     try {
-        await env.SESSION_STORE.put('diag:' + Date.now() + ':' + Math.random().toString(36).slice(2, 6),
-            JSON.stringify(entry), { expirationTtl: 3600 });
-    } catch { /* le diagnostic ne doit jamais bloquer */ }
+        const claims = await ACCESS_ADMIN.verifierJwt(jwt);
+        if (!claims) return null;
+        return { login: claims.login, access: true, exp: claims.exp };
+    } catch {
+        // Certificats injoignables : on refuse plutôt que de faire confiance.
+        return null;
+    }
 }
 
-async function readDiag(env) {
-    if (!env.SESSION_STORE) return [];
-    const list = await env.SESSION_STORE.list({ prefix: 'diag:', limit: 40 });
-    const rows = await Promise.all(list.keys.map(async key => {
-        const value = await env.SESSION_STORE.get(key.name);
-        try { return JSON.parse(value); } catch { return null; }
-    }));
-    return rows.filter(Boolean).sort((a, b) => String(a.at).localeCompare(String(b.at)));
-}
-
-// ---------- GitHub ----------
-async function github(env, method, path, body, token) {
-    // token === null : requête anonyme (lecture d'un dépôt public). Sinon on
-    // utilise le jeton fourni, ou celui de l'environnement s'il existe.
-    const auth = token === null ? null : (token || env.GITHUB_TOKEN);
-    const response = await fetch(API + path, {
-        method,
-        headers: {
-            Accept: 'application/vnd.github+json',
-            ...(auth ? { Authorization: `Bearer ${auth}` } : {}),
-            'User-Agent': 'tmp-moodle-admin',
-            'X-GitHub-Api-Version': '2022-11-28',
-            ...(body ? { 'Content-Type': 'application/json' } : {}),
-        },
-        body: body ? JSON.stringify(body) : undefined,
-    });
-    const text = await response.text();
-    let payload = null;
-    try { payload = text ? JSON.parse(text) : null; } catch { payload = { raw: text }; }
-    return { status: response.status, payload };
+async function loadSession(env, request) {
+    // Seule l'identité attestée par Cloudflare Access ouvre l'écriture. Les
+    // anciens cookies de session GitHub sont volontairement ignorés : plus aucun
+    // autre chemin ne permet de modifier le contenu.
+    return sessionAccess(request);
 }
 
 // ---------- routes ----------
@@ -431,9 +375,16 @@ export default {
     async fetch(request, env) {
         const url = new URL(request.url);
         const host = url.hostname;
-        const allowedHost = env.ADMIN_HOST || host;
+        // Liste séparée par des virgules : le même Worker peut servir plusieurs
+        // noms (changement d'hôte sans redéploiement de la logique).
+        // Noms servis par cet éditeur. ADMIN_HOST peut en ajouter d'autres.
+        const allowedHosts = ['admin.korch.app', 'admin.tmp-moodle.korch.app', 'admin-tmp-moodle.korch.app',
+            ...(env.ADMIN_HOST || '').split(',')].map(h => h.trim()).filter(Boolean);
 
-        if (host !== allowedHost && !host.endsWith('.workers.dev') && !host.startsWith('127.0.0.1') && host !== 'localhost') {
+        // Pas d'accès par *.workers.dev : Cloudflare Access protège le nom public,
+        // un accès direct au script contournerait cette protection.
+        const local = host.startsWith('127.0.0.1') || host === 'localhost';
+        if (!allowedHosts.includes(host) && !local) {
             return new Response('Hôte non autorisé.', { status: 421 });
         }
 
