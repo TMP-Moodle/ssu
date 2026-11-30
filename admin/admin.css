@@ -140,6 +140,11 @@ button { font: inherit; cursor: pointer; }
 .field-error { font-size: 12px; color: var(--danger); }
 .check { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; }
 .check input { width: 16px; height: 16px; accent-color: var(--highlight); }
+.date-heure { display: flex; gap: 8px; align-items: center; }
+.date-heure input[type="date"] { flex: 1 1 auto; min-width: 0; }
+.date-heure input[type="time"] { flex: 0 0 110px; }
+.date-heure input:disabled { opacity: .45; }
+
 section.block { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 16px 18px; margin-bottom: 16px; }
 section.block > h3 { margin: 0 0 12px; font-size: 14px; letter-spacing: -.1px; }
 section.block .field-grid { gap: 12px 16px; }

@@ -681,10 +681,70 @@ function fromInputDate(value) {
     return `${day}/${month}/${year}`;
 }
 
+// « Ajouté le » : un sélecteur de date et une heure facultative, plutôt qu'un
+// format à taper. Sans heure, on enregistre JJ/MM/AAAA ; avec heure, on écrit
+// l'ISO complet avec le décalage réel de Paris à cette date (été/hiver).
+function decouperAjout(valeur) {
+    const texte = String(valeur ?? '').trim();
+    const isoComplet = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(texte);
+    if (isoComplet) {
+        return { date: `${isoComplet[1]}-${isoComplet[2]}-${isoComplet[3]}`,
+                 heure: `${isoComplet[4]}:${isoComplet[5]}` };
+    }
+    const fr = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(texte);
+    if (fr) return { date: `${fr[3]}-${fr[2]}-${fr[1]}`, heure: '' };
+    const iso = /^(\d{4}-\d{2}-\d{2})$/.exec(texte);
+    return { date: iso ? iso[1] : '', heure: '' };
+}
+
+// Décalage de Paris pour une date locale donnée, en minutes.
+function decalageParis(date, heure) {
+    const [a, m, j] = date.split('-').map(Number);
+    const [h, mi] = heure.split(':').map(Number);
+    const supposeUtc = Date.UTC(a, m - 1, j, h, mi);
+    const format = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Europe/Paris', hour12: false,
+        year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+    }).formatToParts(new Date(supposeUtc)).reduce((acc, p) => ({ ...acc, [p.type]: p.value }), {});
+    const commeParis = Date.UTC(Number(format.year), Number(format.month) - 1, Number(format.day),
+        Number(format.hour) % 24, Number(format.minute));
+    return Math.round((commeParis - supposeUtc) / 60000);
+}
+
+function composerAjout(date, heure) {
+    if (!date) return '';
+    if (!heure) return fromInputDate(date);
+    const minutes = decalageParis(date, heure);
+    const signe = minutes < 0 ? '-' : '+';
+    const absolu = Math.abs(minutes);
+    const decalage = `${signe}${String(Math.floor(absolu / 60)).padStart(2, '0')}:${String(absolu % 60).padStart(2, '0')}`;
+    return `${date}T${heure}${decalage}`;
+}
+
 function addedAtInput(link, onChange) {
-    return field('Ajouté le', textInput(link.ajoute_le || '', value => { link.ajoute_le = value; onChange(); }, {
-        placeholder: 'JJ/MM/AAAA ou AAAA-MM-JJThh:mm+01:00',
-    }), { help: 'Badge « Nouveau » pendant 72 h' });
+    const parts = decouperAjout(link.ajoute_le);
+    let date = parts.date;
+    let heure = parts.heure;
+
+    const champHeure = el('input', {
+        type: 'time', value: heure, disabled: !date, 'aria-label': 'Heure d\'ajout',
+        onchange: event => { heure = event.target.value; appliquer(); },
+    });
+
+    function appliquer() {
+        champHeure.disabled = !date;
+        if (!date) { heure = ''; champHeure.value = ''; }
+        link.ajoute_le = composerAjout(date, heure);
+        onChange();
+    }
+
+    const champDate = el('input', {
+        type: 'date', value: date, 'aria-label': 'Date d\'ajout',
+        onchange: event => { date = event.target.value; appliquer(); },
+    });
+
+    const conteneur = el('div', { class: 'date-heure' }, champDate, champHeure);
+    return field('Ajouté le', conteneur, { help: 'Badge « Nouveau » pendant 72 h. L\'heure est facultative.' });
 }
 
 function renderVideoGroup(resources, key, title, withBackup) {
