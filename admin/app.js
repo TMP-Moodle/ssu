@@ -276,7 +276,21 @@ function flash(texte) {
     setTimeout(() => banner.remove(), 8000);
 }
 
+// Tiroir de navigation sur téléphone : la liste des cours masque le formulaire,
+// on l'ouvre à la demande et on la referme après un choix.
+function basculerMenu(force) {
+    const ouvert = force !== undefined ? force : !document.body.classList.contains('menu-ouvert');
+    document.body.classList.toggle('menu-ouvert', ouvert);
+    const bouton = $('#menu-btn');
+    if (bouton) bouton.setAttribute('aria-expanded', String(ouvert));
+}
+
 document.addEventListener('click', event => {
+    if (event.target.closest('#menu-btn')) return basculerMenu();
+    if (document.body.classList.contains('menu-ouvert') && event.target.closest('.tree-courses a, .tree-semester button')) {
+        basculerMenu(false);
+    }
+
     if (event.target.closest('#seg-tmp')) return void ecrireBandeau('tmp');
     if (event.target.closest('#seg-ssu')) return void ecrireBandeau('ssu');
     if (event.target.closest('#dispo-refresh')) return void actualiserHeure();
