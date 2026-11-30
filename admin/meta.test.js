@@ -34,6 +34,11 @@ test('avec TMP, le sous-titre redevient le gabarit de vérification', () => {
         'Dernière vérification le {date} à {heure}.');
 });
 
+test('l\'icône suit la source : coche pour TMP, sablier pour SSU', () => {
+    assert.strictEqual(JSON.parse(Meta.appliquerBandeau(TEXTES, 'tmp')).messages.disponibilite_icone, '✓');
+    assert.strictEqual(JSON.parse(Meta.appliquerBandeau(TEXTES, 'ssu')).messages.disponibilite_icone, '⏳');
+});
+
 test('le reste du fichier n\'est pas touché', () => {
     const doc = JSON.parse(Meta.appliquerBandeau(TEXTES, 'ssu'));
     assert.strictEqual(doc.site.nom, 'TMP Moodle');

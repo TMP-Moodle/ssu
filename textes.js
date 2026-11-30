@@ -8,7 +8,20 @@ window.SiteTexts = (() => {
         return value.replace(/\{(\w+)\}/g, (placeholder, key) =>
             Object.hasOwn(values, key) ? String(values[key]) : placeholder);
     }
+    // Le sablier emoji s'affiche mal selon les polices : on le dessine.
+    const SABLIER = '<svg width="14" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
+        ' stroke-width="2" stroke-linecap="round"><path d="M6 2h12M6 22h12"/>' +
+        '<path d="M6 2c0 5.5 6 6.5 6 10s-6 4.5-6 10"/>' +
+        '<path d="M18 2c0 5.5-6 6.5-6 10s6 4.5 6 10"/></svg>';
+
     function apply() {
+        const note = document.querySelector('.availability-note');
+        const icone = document.getElementById('availability-icon');
+        if (note && icone && texts?.messages) {
+            const attente = texts.messages.disponibilite_icone === '⏳';
+            note.dataset.etat = attente ? 'attente' : 'jour';
+            icone.innerHTML = attente ? SABLIER : '✓';
+        }
         for (const [attribute, target] of [
             ['data-texte', null],
             ['data-texte-content', 'content'],
@@ -25,7 +38,7 @@ window.SiteTexts = (() => {
         ? new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once: true }))
         : Promise.resolve();
     const ready = Promise.all(['textes.json', 'derniere-verification.json'].map(async file => {
-        const response = await fetch(globalThis.SiteAssets?.url(file) || file, { cache: 'no-store' });
+        const response = await fetch(globalThis.SiteAssets?.data(file) || file, { cache: 'no-store' });
         if (!response.ok) throw new Error(`${file} : HTTP ${response.status}`);
         return response.json();
     })).then(async ([loadedTexts, verification]) => {
@@ -34,6 +47,9 @@ window.SiteTexts = (() => {
         }
         texts = loadedTexts;
         texts.messages.derniere_verification = get('messages.derniere_verification', verification);
+        // Sablier = Moodle SSU en avance : le bandeau prend un ton d'attente.
+        const note = document.querySelector('.availability-note');
+        if (note) note.dataset.etat = texts.messages.disponibilite_icone === '⏳' ? 'attente' : 'jour';
         await domReady;
         apply();
     });

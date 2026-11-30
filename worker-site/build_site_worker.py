@@ -83,7 +83,8 @@ export default {
       const empreinte = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sources));
       const hex = Array.from(new Uint8Array(empreinte)).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 20);
       return new Response(JSON.stringify({ version: hex }), {
-        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
+                   'Access-Control-Allow-Origin': '*' },
       });
     }
 
@@ -97,7 +98,8 @@ export default {
           status: 404, headers: { 'Content-Type': 'application/json; charset=utf-8' },
         });
         return new Response(corps, {
-          headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+          headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
+                     'Access-Control-Allow-Origin': '*' },
         });
       } catch (error) {
         return new Response(JSON.stringify({ error: String(error) }), {
