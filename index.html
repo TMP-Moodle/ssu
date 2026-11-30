@@ -16,6 +16,9 @@
     <script>
     // Ce chargeur reste dans le HTML : aucun script ancien ne peut le mettre en cache séparément.
     (() => {
+        // Les fichiers de données vivent sur le Worker : même contenu que la
+        // version Cloudflare, servie ici depuis GitHub Pages.
+        const DATA_BASE = 'https://tmp-moodle.korch.app/';
         let version = Date.now().toString(36);
         let checking = false;
         let refreshing = false;
@@ -27,10 +30,12 @@
             url.searchParams.set('v', version);
             return url.href;
         };
-        window.SiteAssets = { url: assetURL };
+        // url() : fichiers du site ; data() : fichiers de contenu (KV).
+        const dataURL = name => (DATA_BASE ? new URL(name, DATA_BASE).href : assetURL(name));
+        window.SiteAssets = { url: assetURL, data: dataURL };
 
         async function latestVersion() {
-            const url = new URL('version.json', document.baseURI);
+            const url = new URL(dataURL('version.json'));
             url.searchParams.set('_', Date.now().toString(36));
             const controller = new AbortController();
             const timeout = setTimeout(() => controller.abort(), 5000);
@@ -140,7 +145,7 @@
     </header>
     <main>
         <aside class="availability-note">
-            <span class="availability-icon" aria-hidden="true">✓</span>
+            <span class="availability-icon" id="availability-icon" aria-hidden="true">✓</span>
             <p><strong data-texte="messages.disponibilite_titre">TMP Moodle est à jour avec Moodle SSU</strong><span class="availability-verification" data-texte="messages.derniere_verification">Dernière vérification le 22/11/2026 à 00h16.</span></p>
         </aside>
         <div id="courses-status" role="status">
