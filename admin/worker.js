@@ -401,10 +401,24 @@ async function serveAsset(request, env, url) {
     // Le Worker occupe tout l'hôte : l'interface vit à la racine. Seuls ses
     // propres fichiers sont servis, jamais les sources du Worker.
     const sites = env.ASSETS;
-    const allowed = ['/', '/index.html', '/admin.css', '/app.js', '/model.js', '/store.js'];
+    const allowed = ['/', '/index.html', '/admin.css', '/app.js', '/model.js', '/store.js',
+                     '/meta.js', '/rapport', '/rapport.html', '/rapport.pptx'];
     const path = url.pathname;
     if (allowed.includes(path)) {
-        const asset = path === '/' ? '/index.html' : path;
+        // PowerPoint : décodé depuis la table base64 et servi en pièce jointe.
+        if (path === '/rapport.pptx') {
+            const octets = Uint8Array.from(atob(ADMIN_BINARY['rapport.pptx']), c => c.charCodeAt(0));
+            return new Response(octets, {
+                headers: {
+                    'Content-Type': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+                    'Content-Disposition': 'attachment; filename="TMP-Moodle-rapport.pptx"',
+                },
+            });
+        }
+        // /rapport : présentation lisible dans le navigateur, sans téléchargement.
+        // Noms sans slash initial : c'est la forme des clés de la table d'assets.
+        const asset = path === '/' ? 'index.html'
+            : path === '/rapport' ? 'rapport.html' : path.slice(1);
         return sites.fetch(new Request(new URL(asset, url.origin), request));
     }
     return new Response('Page inconnue.', {
