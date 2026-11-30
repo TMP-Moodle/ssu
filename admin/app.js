@@ -283,10 +283,18 @@ function basculerMenu(force) {
     document.body.classList.toggle('menu-ouvert', ouvert);
     const bouton = $('#menu-btn');
     if (bouton) bouton.setAttribute('aria-expanded', String(ouvert));
+    const voile = $('#menu-overlay');
+    if (voile) voile.hidden = !ouvert;
 }
+
+// Échap ferme le tiroir, comme n'importe quel panneau.
+document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && document.body.classList.contains('menu-ouvert')) basculerMenu(false);
+});
 
 document.addEventListener('click', event => {
     if (event.target.closest('#menu-btn')) return basculerMenu();
+    if (event.target.closest('#menu-overlay') || event.target.closest('#menu-close')) return basculerMenu(false);
     if (document.body.classList.contains('menu-ouvert') && event.target.closest('.tree-courses a, .tree-semester button')) {
         basculerMenu(false);
     }

@@ -183,6 +183,7 @@ pre.diff .hunk { color: var(--muted); }
 
 /* ---------- Responsive ---------- */
 .menu-btn { display: none; }
+.drawer-close { display: none; }
 
 @media (max-width: 860px) {
     body { -webkit-text-size-adjust: 100%; }
@@ -207,7 +208,12 @@ pre.diff .hunk { color: var(--muted); }
         box-shadow: 0 0 40px #0006;
     }
     body.menu-ouvert .sidebar { transform: none; }
-    body.menu-ouvert::after { content: ''; position: fixed; inset: 0; z-index: 35; background: #00000066; }
+    .menu-overlay { display: none; }
+    body.menu-ouvert .menu-overlay {
+        display: block; position: fixed; inset: 0; z-index: 35; background: #00000066;
+    }
+    /* Le tiroir a son propre bouton de fermeture : le ☰ passe dessous. */
+    .drawer-close { display: inline-flex; width: 100%; justify-content: center; margin-bottom: 12px; }
 
     .content { padding: 16px 14px 120px; }
     .field-grid { grid-template-columns: 1fr; }
