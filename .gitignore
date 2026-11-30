@@ -1,1 +1,3 @@
-/MODIFIER-LES-TEXTES.md
+__pycache__/
+*.pyc
+worker-site/site.js
