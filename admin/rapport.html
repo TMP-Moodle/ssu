@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rapport TMP Moodle — 30 novembre 2026</title>
+<style>
+:root{
+  --fond:#0b111c; --carte:#131b2a; --bord:#253348; --texte:#e7ecf3; --doux:#8b9ab0;
+  --cyan:#22d3ee; --vert:#34d399; --violet:#a78bfa; --ambre:#fbbf24; --rose:#fb7185;
+  --gris:#64748b;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--fond);color:var(--texte);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  -webkit-font-smoothing:antialiased}
+.deck{scroll-snap-type:y mandatory;overflow-y:auto;height:100vh}
+.slide{scroll-snap-align:start;min-height:100vh;display:flex;flex-direction:column;
+  justify-content:center;padding:56px 72px;position:relative;border-bottom:1px solid #10192a}
+.slide::after{content:attr(data-n);position:absolute;right:40px;bottom:26px;
+  font-size:12px;color:var(--gris);letter-spacing:.08em}
+.footer{position:absolute;left:72px;bottom:26px;font-size:11px;color:var(--gris)}
+.surtitre{font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--cyan);margin:0 0 10px}
+h1{font-size:46px;line-height:1.1;margin:0 0 18px;letter-spacing:-.02em}
+h2{font-size:34px;line-height:1.15;margin:0 0 12px;letter-spacing:-.015em}
+.sous{font-size:16px;color:var(--doux);margin:0 0 30px;max-width:900px;line-height:1.5}
+.cartes{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.carte{background:var(--carte);border:1px solid var(--bord);border-radius:12px;padding:22px 20px}
+.carte .num{font-size:20px;font-weight:700;margin-bottom:12px}
+.carte h3{font-size:16px;margin:0 0 8px}
+.carte p{font-size:13px;color:var(--doux);margin:0;line-height:1.55}
+.chaine{display:grid;grid-template-columns:1fr 64px 1.15fr 64px 1fr;align-items:center;gap:0;margin:10px 0 8px}
+.boite{background:var(--carte);border:1.5px solid var(--bord);border-radius:12px;padding:18px;text-align:center}
+.boite b{display:block;font-size:16px;margin-bottom:6px}
+.boite span{font-size:12px;color:var(--doux)}
+.boite.cyan{border-color:var(--cyan)} .boite.cyan b{color:var(--cyan)}
+.boite.violet{border-color:var(--violet)} .boite.violet b{color:var(--violet)}
+.boite.vert{border-color:var(--vert)} .boite.vert b{color:var(--vert)}
+.boite.gris{border-color:var(--gris)} .boite.gris b{color:var(--doux)}
+.fleche{text-align:center;color:var(--vert);font-size:20px}
+.legende{text-align:center;font-size:11px;color:var(--doux);margin-top:2px;margin-bottom:22px}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.panneau{background:var(--carte);border-radius:12px;padding:22px}
+.panneau.rose{border:1.5px solid var(--rose)} .panneau.vert{border:1.5px solid var(--vert)}
+.panneau h3{font-size:13px;letter-spacing:.06em;text-transform:uppercase;margin:0 0 14px}
+.panneau.rose h3{color:var(--rose)} .panneau.vert h3{color:var(--vert)}
+.panneau ul{margin:0;padding-left:18px}
+.panneau li{font-size:13px;line-height:1.85;color:var(--texte)}
+.liste{display:grid;gap:10px}
+.ligne{background:var(--carte);border:1px solid var(--bord);border-radius:10px;
+  padding:13px 18px;display:grid;grid-template-columns:230px 1fr;gap:14px;align-items:center}
+.ligne b{font-size:14px} .ligne span{font-size:12.5px;color:var(--doux)}
+.chiffres{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:6px 0 26px}
+.chiffre{background:var(--carte);border:1px solid var(--bord);border-radius:10px;padding:16px}
+.chiffre b{display:block;font-size:26px;font-weight:700;margin-bottom:6px}
+.chiffre span{font-size:11.5px;color:var(--doux)}
+.panneau2{background:var(--carte);border:1px solid var(--bord);border-radius:12px;padding:20px 22px}
+.panneau2 h3{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--cyan);margin:0 0 12px}
+.panneau2 li{font-size:12.5px;line-height:1.9}
+.g3{display:grid;grid-template-columns:1fr 300px;gap:20px}
+.badge{display:inline-block;font-size:11px;color:var(--vert);font-weight:700;margin-left:8px}
+.obj{font-size:15px;font-weight:700;color:var(--vert);margin-top:26px}
+.piedurl{font-size:13px;font-weight:700;color:var(--vert);margin-top:26px}
+.mention{font-size:12px;color:var(--doux);margin-top:22px;max-width:900px;line-height:1.6}
+nav{position:fixed;top:16px;right:20px;display:flex;gap:8px;z-index:5}
+nav button{background:#131b2a;color:var(--texte);border:1px solid var(--bord);border-radius:8px;
+  padding:7px 12px;font-size:12px;cursor:pointer}
+nav button:hover{border-color:var(--cyan);color:var(--cyan)}
+@media print{
+  nav{display:none}
+  .deck{height:auto;overflow:visible}
+  .slide{page-break-after:always;min-height:auto;height:190mm;border:0}
+  @page{size:A4 landscape;margin:12mm}
+}
+@media (max-width:820px){
+  .slide{padding:36px 22px}
+  h1{font-size:32px} h2{font-size:26px}
+  .cartes,.chiffres,.duo,.g3{grid-template-columns:1fr}
+  .chaine{grid-template-columns:1fr;}
+  .fleche{transform:rotate(90deg)}
+  .ligne{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<nav>
+  <button type="button" data-go="prev">← Précédent</button>
+  <button type="button" data-go="next">Suivant →</button>
+  <button type="button" data-go="print">Imprimer / PDF</button>
+  <a href="/rapport.pptx" style="background:#131b2a;color:#e7ecf3;border:1px solid #253348;
+     border-radius:8px;padding:7px 12px;font-size:12px;text-decoration:none">PowerPoint</a>
+</nav>
+<main class="deck" id="deck">
+<section class="slide" data-n="01">
+<p class="surtitre">Rapport technique · 30 novembre 2026</p>
+<h1>TMP Moodle<br><span style="color:var(--cyan)">de la bricole au système propre</span></h1>
+<p class="sous">Un site statique hébergé sur GitHub, une interface d'édition, et un contenu
+qui ne dépend plus du dépôt pour être publié.</p>
+<p class="piedurl">Élias · Moodle miroir IFSI</p>
+<div class="footer">TMP Moodle — rapport technique · 30/11/2026</div></section>
+<section class="slide" data-n="02">
+<p class="surtitre">Point de départ</p>
+<h2>Trois problèmes à régler</h2>
+<p class="sous">Mettre à jour un cours doit être simple, immédiat et sans risque.</p>
+<div class="cartes">
+  <div class="carte"><div class="num" style="color:var(--ambre)">01</div>
+    <h3>Contenu dans un fichier Git</h3>
+    <p>Éditer le JSON à la main, puis attendre un commit.</p></div>
+  <div class="carte"><div class="num" style="color:var(--rose)">02</div>
+    <h3>Mise à jour fragile</h3>
+    <p>Chaque clic dépendait de GitHub : caches, quotas, commits concurrents.</p></div>
+  <div class="carte"><div class="num" style="color:var(--violet)">03</div>
+    <h3>Aucune interface</h3>
+    <p>La page servait la branche main. Rien pour publier simplement.</p></div>
+</div>
+<p class="obj">Objectif : interface simple, publication instantanée, contenu jamais perdu.</p>
+<div class="footer">TMP Moodle — rapport technique · 30/11/2026</div></section>
+<section class="slide" data-n="03">
+<p class="surtitre">Ce qu'on a construit</p>
+<h2>La chaîne de publication</h2>
+<p class="sous">Admin → données → site. Une seule source de vérité, aucune copie qui puisse mentir.</p>
+<div class="chaine">
+  <div class="boite cyan"><b>Admin</b><span>admin.tmp-moodle.korch.app</span></div>
+  <div class="fleche">→<div style="font-size:10px;color:var(--doux)">écrit</div></div>
+  <div class="boite violet"><b>Cloudflare KV</b><span>sources · textes · vérification</span></div>
+  <div class="fleche">→<div style="font-size:10px;color:var(--doux)">lit</div></div>
+  <div class="boite vert"><b>Site public</b><span>tmp-moodle.korch.app</span></div>
+</div>
+<div class="legende">GitHub reste en secours, hors du chemin d'écriture</div>
+<p class="mention">Chaque enregistrement est une écriture unique dans le KV. Le site relit le KV
+à chaque visite : ce que vous voyez dans l'admin est ce que voient les étudiants, sans délai.</p>
+<div class="footer">TMP Moodle — rapport technique · 30/11/2026</div></section>
+<section class="slide" data-n="04">
+<p class="surtitre">Comparaison</p>
+<h2>Avant / après</h2>
+<p class="sous">Même apparence pour l'étudiant. Mécanique entièrement différente.</p>
+<div class="duo">
+  <div class="panneau rose"><h3>Avant — Git comme base de données</h3>
+    <ul>
+      <li>Écrire = créer un commit sur une branche</li>
+      <li>Lecture via raw.githubusercontent : caches CDN divergents</li>
+      <li>Quota API : 60 requêtes/heure en anonyme</li>
+      <li>Deux fichiers à synchroniser : le bandeau peut mentir</li>
+      <li>Mise à jour visible en dizaines de secondes</li>
+    </ul></div>
+  <div class="panneau vert"><h3>Après — KV comme source de vérité</h3>
+    <ul>
+      <li>Écrire = une seule clé, atomique</li>
+      <li>Lecture directe du KV, aucun cache tiers</li>
+      <li>Aucun quota à épuiser</li>
+      <li>Une clé par information : état toujours cohérent</li>
+      <li>Mise à jour visible en moins de 3 secondes</li>
+    </ul></div>
+</div>
+<div class="footer">TMP Moodle — rapport technique · 30/11/2026</div></section>
+<section class="slide" data-n="05">
+<p class="surtitre">Côté administration</p>
+<h2>Une interface, cinq gestes</h2>
+<p class="sous">Tout se fait sans toucher au dépôt ni au JSON.</p>
+<div class="g3">
+  <div class="liste">
+    <div class="ligne"><b style="color:var(--cyan)">Ajouter une UE</b><span>Numéro, nom, cours vides prêts à remplir</span></div>
+    <div class="ligne"><b style="color:var(--vert)">Renommer</b><span>Un titre d'UE ou de cours, sans perdre les liens</span></div>
+    <div class="ligne"><b style="color:var(--ambre)">Changer un lien</b><span>Vidéo ou PDF, la date d'ajout est conservée</span></div>
+    <div class="ligne"><b style="color:var(--rose)">Supprimer</b><span>UE ou cours, avec confirmation</span></div>
+    <div class="ligne"><b style="color:var(--violet)">Bandeau</b><span>TMP Moodle à jour / SSU en avance, en un clic</span></div>
+  </div>
+  <div class="panneau2"><h3>Garde-fous</h3>
+    <ul style="margin:0;padding-left:16px;color:var(--texte)">
+      <li>Connexion GitHub obligatoire pour écrire</li>
+      <li>Encodage douteux refusé, jamais corrigé seul</li>
+      <li>Identifiants de cours uniques vérifiés</li>
+      <li>Lien non http refusé</li>
+      <li>Bouton Exporter : instantané JSON</li>
+    </ul></div>
+</div>
+<div class="footer">TMP Moodle — rapport technique · 30/11/2026</div></section>
+<section class="slide" data-n="06">
+<p class="surtitre">Architecture</p>
+<h2>Trois Workers, une zone, un KV</h2>
+<p class="sous">Tout tient dans le plan gratuit de Cloudflare.</p>
+<div class="chaine" style="grid-template-columns:1fr 1fr 1fr;gap:14px">
+  <div class="boite vert"><b>tmp-moodle-site</b><span>site public + icônes</span></div>
+  <div class="boite violet"><b>KV</b><span>données + sessions</span></div>
+  <div class="boite gris"><b>GitHub Pages</b><span>main figée, secours</span></div>
+</div>
+<div class="chaine" style="grid-template-columns:1fr 1fr;gap:14px;margin-top:14px">
+  <div class="boite cyan"><b>tmp-moodle-admin</b><span>éditeur + API</span></div>
+  <div class="boite gris"><b>GitHub OAuth</b><span>identité de l'administrateur</span></div>
+</div>
+<p class="mention">Zone korch.app · comptes gratuits · aucune base externe · aucune dépendance payante.
+Le site embarque son HTML, son CSS et son JS : seuls les trois fichiers de données sont lus à la volée.</p>
+<div class="footer">TMP Moodle — rapport technique · 30/11/2026</div></section>
+<section class="slide" data-n="07">
+<p class="surtitre">Retour d'expérience</p>
+<h2>Trois pannes, trois causes racines</h2>
+<p class="sous">Chacune a été reproduite, corrigée, puis couverte par un test.</p>
+<div class="liste">
+  <div class="ligne" style="grid-template-columns:280px 1fr 260px">
+    <b style="color:var(--rose)">Le bandeau revenait à « SSU »</b>
+    <span>Deux fichiers Git lus séparément ; une photocopie périmée écrasait la nouvelle.</span>
+    <b style="color:var(--vert);font-size:12.5px">✓ Écriture unique dans le KV</b></div>
+  <div class="ligne" style="grid-template-columns:280px 1fr 260px">
+    <b style="color:var(--ambre)">Titre affiché « bientÃ´t »</b>
+    <span>Le transport de déploiement décodait en latin-1 et corrompait les accents.</span>
+    <b style="color:var(--vert);font-size:12.5px">✓ Source échappée en Unicode</b></div>
+  <div class="ligne" style="grid-template-columns:280px 1fr 260px">
+    <b style="color:var(--violet)">tmpx ne voyait pas les changements</b>
+    <span>L'aperçu tournait encore sur l'ancien Worker lisant Git.</span>
+    <b style="color:var(--vert);font-size:12.5px">✓ Repointé sur le Worker du site</b></div>
+</div>
+<div class="footer">TMP Moodle — rapport technique · 30/11/2026</div></section>
+<section class="slide" data-n="08">
+<p class="surtitre">Fiabilité</p>
+<h2>Ce qui est vérifié, pas supposé</h2>
+<p class="sous">Mesures prises le 30/11/2026 sur les adresses publiques.</p>
+<div class="chiffres">
+  <div class="chiffre"><b style="color:var(--cyan)">80</b><span>tests automatiques</span></div>
+  <div class="chiffre"><b style="color:var(--vert)">0,045 s</b><span>réponse du site</span></div>
+  <div class="chiffre"><b style="color:var(--violet)">3</b><span>semestres publiés</span></div>
+  <div class="chiffre"><b style="color:var(--ambre)">49</b><span>cours en ligne</span></div>
+  <div class="chiffre"><b style="color:var(--vert)">&lt; 3 s</b><span>délai de publication</span></div>
+  <div class="chiffre"><b style="color:var(--doux)">27ee018</b><span>main intacte</span></div>
+  <div class="chiffre"><b style="color:var(--vert)">0 €</b><span>coût mensuel</span></div>
+  <div class="chiffre"><b style="color:var(--cyan)">5</b><span>gestes testés</span></div>
+</div>
+<p class="mention">Les tests couvrent les gestes réels de l'éditeur, les règles du bandeau et le
+contrôle d'encodage — les trois familles de bugs rencontrées en production.</p>
+<div class="footer">TMP Moodle — rapport technique · 30/11/2026</div></section>
+<section class="slide" data-n="09">
+<p class="surtitre">Suite</p>
+<h2>Ce qui reste à décider</h2>
+<p class="sous">Trois points, aucun bloquant pour les étudiants.</p>
+<div class="liste">
+  <div class="ligne"><b style="color:var(--ambre)">Adresse des étudiants</b>
+    <span>GitHub Pages n'est plus alimenté. Communiquer tmp-moodle.korch.app, ou remettre un miroir.</span></div>
+  <div class="ligne"><b style="color:var(--violet)">Sauvegarde automatique</b>
+    <span>Copie quotidienne du KV sur une branche dédiée. Reportée volontairement.</span></div>
+  <div class="ligne"><b style="color:var(--doux)">Fusion sur main</b>
+    <span>Aucune pression : la branche d'essai suffit tant que le système tourne.</span></div>
+</div>
+<p class="obj" style="color:var(--cyan)">Décision attendue : la première des trois.</p>
+<div class="footer">TMP Moodle — rapport technique · 30/11/2026</div></section>
+<section class="slide" data-n="10">
+<p class="surtitre">En résumé</p>
+<h1>Un site identique pour l'étudiant,<br><span style="color:var(--vert)">une mise à jour instantanée pour vous.</span></h1>
+<p class="sous">Le dépôt n'est plus une base de données : il devient une archive.<br>
+Le contenu vit sur Cloudflare KV, publié en une écriture.</p>
+<p class="piedurl">tmp-moodle.korch.app · admin.tmp-moodle.korch.app</p>
+<div class="footer">TMP Moodle — rapport technique · 30/11/2026</div></section>
+</main>
+<script>
+const deck = document.getElementById('deck');
+const slides = [...document.querySelectorAll('.slide')];
+const aller = n => slides[Math.max(0, Math.min(slides.length - 1, n))]
+    .scrollIntoView({behavior: 'smooth'});
+let courant = 0;
+const suivre = () => {
+  const y = deck.scrollTop + window.innerHeight / 2;
+  slides.forEach((s, i) => { if (s.offsetTop <= y) courant = i; });
+};
+deck.addEventListener('scroll', suivre, {passive: true});
+document.addEventListener('keydown', e => {
+  if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); aller(courant + 1); }
+  if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); aller(courant - 1); }
+});
+document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
+  const a = b.dataset.go;
+  if (a === 'next') aller(courant + 1);
+  if (a === 'prev') aller(courant - 1);
+  if (a === 'print') window.print();
+}));
+</script>
+</body>
+</html>

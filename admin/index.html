@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Éditeur de cours — TMP Moodle</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="https://tmp-moodle.github.io/ssu/icons/favicon-32.png">
+    <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<header class="topbar">
+    <a class="wordmark" href="/" title="Recharger l'éditeur"><span class="brand-mark" aria-hidden="true">m.</span> Éditeur de cours</a>
+    <span class="state" id="state" data-kind="idle"><span class="state-dot" aria-hidden="true"></span><span id="state-label">Chargement…</span></span>
+    <a class="btn btn-sm btn-ghost" href="/rapport" target="_blank" rel="noopener" title="Présentation du système : architecture, comparaison, mesures">Rapport</a>
+    <button type="button" class="btn btn-sm btn-ghost" id="export-kv" title="Télécharge un instantané du contenu publié (sources, textes, vérification)">Exporter</button>
+    <div class="segmented" id="dispo" role="group" aria-label="Source affichée par le bandeau du site">
+        <span class="segmented-label" id="dispo-label">Source&nbsp;:</span>
+        <button class="seg-btn" id="seg-tmp" type="button" aria-pressed="true">TMP Moodle</button>
+        <button class="seg-btn" id="seg-ssu" type="button" aria-pressed="false">SSU</button>
+    </div>
+    <div class="verif" id="verif" data-etat="tmp">
+        <button class="verif-btn" id="dispo-refresh" type="button" aria-label="Actualiser la date et l'heure de vérification" title="Inscrire la date et l'heure actuelles">⟳</button>
+        <span class="verif-texte">
+            <span class="verif-valeur" id="verif-valeur">—</span>
+            <span class="verif-note" id="verif-note">Dernière vérification</span>
+        </span>
+    </div>
+    <span class="topbar-spacer"></span>
+    <button class="btn btn-sm" id="validate-btn" type="button" title="Relancer la validation complète">Vérifier</button>
+    <button class="btn btn-sm" id="theme-btn" type="button">☾</button>
+    <button class="btn btn-sm" id="mode-btn" type="button">Connexion…</button>
+</header>
+
+<div class="layout">
+    <aside class="sidebar" id="sidebar">
+        <div class="tree-bar">
+            <button class="btn btn-sm" id="add-semester-btn" type="button">+ Semestre</button>
+            <button class="btn btn-sm btn-ghost" id="export-btn" type="button" title="Télécharger sources.json">Exporter</button>
+        </div>
+        <h2>Arborescence</h2>
+        <div id="tree"><p class="empty-note">Chargement…</p></div>
+        <hr class="sidebar-sep">
+        <h2>Brouillons locaux</h2>
+        <div id="drafts"><p class="empty-note">Aucun brouillon.</p></div>
+    </aside>
+
+    <main class="content" id="content">
+        <div class="banner info" id="boot-banner">Chargement de <code>sources.json</code>…</div>
+    </main>
+</div>
+
+<div class="savebar" id="savebar" hidden>
+    <button class="btn btn-primary" id="review-btn" type="button" disabled>Relire et enregistrer</button>
+    <button class="btn btn-ghost" id="revert-btn" type="button" disabled>Annuler mes modifications</button>
+    <span class="status" id="save-status"></span>
+</div>
+
+<dialog id="diff-dialog">
+    <form method="dialog" class="dialog-head">
+        <h2>Modifications à envoyer</h2>
+        <div class="diff-stats" id="diff-stats"></div>
+        <button class="btn btn-sm" value="cancel" type="submit">Fermer</button>
+    </form>
+    <div class="dialog-body">
+        <div class="banner error" id="diff-errors" hidden></div>
+        <div class="banner warn" id="diff-warn" hidden></div>
+        <pre class="diff" id="diff-output"></pre>
+    </div>
+    <div class="dialog-foot">
+        <div class="field">
+            <label for="commit-msg">Message du commit</label>
+            <input type="text" id="commit-msg" spellcheck="false">
+        </div>
+        <button class="btn" id="cancel-save" type="button">Annuler</button>
+        <button class="btn btn-primary" id="confirm-save" type="button">Enregistrer sur la branche d'essai</button>
+    </div>
+</dialog>
+
+<dialog id="mode-dialog">
+    <form method="dialog" class="dialog-head">
+        <h2>Connexion</h2>
+        <button class="btn btn-sm" value="cancel" type="submit">Fermer</button>
+    </form>
+    <div class="dialog-body">
+        <p id="mode-intro" class="hint"></p>
+        <div class="banner warn">
+            Les enregistrements sont publiés immédiatement. Le dépôt GitHub n'est plus modifié.
+        </div>
+        <div id="mode-worker">
+            <p>Le Worker d'administration est actif : la connexion se fait avec GitHub et le jeton reste sur le serveur.</p>
+            <a class="btn btn-primary" id="login-link" href="/auth/github">Se connecter avec GitHub</a>
+        </div>
+        <div id="mode-direct" hidden>
+            <p>Page servie par GitHub Pages : l'enregistrement passe directement par l'API GitHub avec un jeton personnel.
+               Le jeton est stocké dans ce navigateur uniquement.</p>
+            <div class="field">
+                <label for="token-input">Jeton GitHub (fine-grained, Contents : Read and write)</label>
+                <input type="password" id="token-input" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+                <span class="help">Créez-le sur github.com/settings/personal-access-tokens, limité au dépôt TMP-Moodle/ssu.</span>
+            </div>
+        </div>
+    </div>
+    <div class="dialog-foot">
+        <button class="btn btn-ghost" id="clear-token" type="button">Effacer le jeton enregistré</button>
+        <button class="btn btn-primary" id="save-token" type="button" hidden>Se connecter</button>
+    </div>
+</dialog>
+
+<script src="model.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

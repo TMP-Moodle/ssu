@@ -67,8 +67,14 @@ test('la date de vérification affichée provient du fichier dédié', async () 
     const calls = [];
     const node = { getAttribute: () => 'messages.derniere_verification' };
     const context = {
-        document: { readyState: 'complete', querySelectorAll: selector => selector === '[data-texte]' ? [node] : [] },
-        SiteAssets: { url: file => `${file}?v=test` },
+        document: {
+            readyState: 'complete',
+            querySelectorAll: selector => selector === '[data-texte]' ? [node] : [],
+            querySelector: () => null,
+            getElementById: () => null,
+        },
+        // data() : fichiers de contenu lus sur le Worker ; url() : fichiers du site.
+        SiteAssets: { url: file => `${file}?v=test`, data: file => `${file}?v=test` },
         fetch: async (url, options) => {
             calls.push(url);
             assert.equal(options.cache, 'no-store');
