@@ -104,7 +104,10 @@ button { font: inherit; cursor: pointer; }
 .tree-ue > summary:hover { background: var(--soft); }
 .tree-courses { list-style: none; margin: 2px 0 6px 14px; padding: 0; }
 .tree-courses a {
-    display: flex; gap: 7px; align-items: baseline; padding: 4px 8px; border-radius: 6px;
+    /* Grille : le numéro garde sa largeur, le titre prend le reste. En flex, le
+       texte se réduisait à la largeur du mot le plus long. */
+    display: grid; grid-template-columns: auto 1fr auto; gap: 7px;
+    align-items: baseline; padding: 4px 8px; border-radius: 6px;
     font-size: 13px; color: var(--muted); line-height: 1.35;
 }
 .tree-courses a:hover { background: var(--soft); text-decoration: none; }
@@ -179,12 +182,61 @@ pre.diff .hunk { color: var(--muted); }
 .diff-stats { font-size: 12.5px; color: var(--muted); margin-bottom: 10px; }
 
 /* ---------- Responsive ---------- */
+.menu-btn { display: none; }
+
 @media (max-width: 860px) {
+    body { -webkit-text-size-adjust: 100%; }
+
+    /* Barre du haut : compacte et non collante, elle libère l'écran. */
+    .topbar { position: static; padding: 10px 12px; gap: 8px; flex-wrap: wrap; }
+    .wordmark { font-size: 0; gap: 0; }
+    .brand-mark { font-size: 19px; }
+    .menu-btn { display: inline-flex; }
+    .state { font-size: 11.5px; }
+    #export-kv, a[href="/rapport"], #mode-btn { display: none; }
+    .segmented { order: 3; }
+    .verif { order: 4; margin-left: 0; }
+
+    /* La liste des cours devient un tiroir plein écran. */
     .layout { grid-template-columns: 1fr; }
-    .sidebar { position: static; max-height: none; border-right: 0; border-bottom: 1px solid var(--line); }
-    .content { padding: 18px 16px 104px; }
-    .savebar { left: 0; padding: 10px 16px; }
+    .sidebar {
+        position: fixed; inset: 0 auto 0 0; z-index: 40; width: min(88vw, 340px);
+        max-height: none; padding: 18px 16px 90px; background: var(--surface);
+        border-right: 1px solid var(--line); overflow-y: auto;
+        transform: translateX(-102%); transition: transform .18s ease;
+        box-shadow: 0 0 40px #0006;
+    }
+    body.menu-ouvert .sidebar { transform: none; }
+    body.menu-ouvert::after { content: ''; position: fixed; inset: 0; z-index: 35; background: #00000066; }
+
+    .content { padding: 16px 14px 120px; }
     .field-grid { grid-template-columns: 1fr; }
+
+    /* Cibles tactiles. .tree-ue est un <details> : ne jamais le passer en flex,
+       cela placerait la liste des cours à côté du résumé. */
+    .btn, .seg-btn, .tree a, .tree-ue > summary { min-height: 42px; }
+    .tree-ue > summary { display: flex; align-items: flex-start; gap: 6px; padding: 8px; line-height: 1.35; }
+    .tree-ue > summary::before { margin-top: 3px; }
+    .tree a { padding: 8px; }
+    .btn-sm { padding: 8px 12px; font-size: 14px; }
+
+    /* 16 px minimum, sinon iOS zoome à chaque focus. */
+    input, select, textarea, .field input, .field textarea { font-size: 16px; }
+
+    .savebar { left: 0; right: 0; padding: 10px 12px; gap: 8px; flex-wrap: wrap;
+               padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+    .savebar .btn { flex: 1 1 140px; }
+    .savebar .status { order: 3; width: 100%; margin-left: 0; font-size: 12px; }
+
+    dialog { width: 100%; max-width: none; height: 100%; max-height: none; border-radius: 0; }
+    .dialog-body { max-height: none; flex: 1; }
+}
+
+@media (max-width: 420px) {
+    .segmented { width: 100%; }
+    .seg-btn { flex: 1; }
+    .verif { width: 100%; }
+    .verif-texte { flex: 1; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
