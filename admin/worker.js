@@ -106,24 +106,56 @@ async function saveSession(env, payload) {
 
 // Cloudflare Access place un JWT signé sur chaque requête. La vérification
 // vit dans admin/access.js (testée avec de vraies clés RSA).
-async function sessionAccess(request) {
+async function sessionAccess(request, env) {
     const jwt = request.headers.get('Cf-Access-Jwt-Assertion');
-    if (!jwt) return null;
-    try {
-        const claims = await ACCESS_ADMIN.verifierJwt(jwt);
-        if (!claims) return null;
-        return { login: claims.login, access: true, exp: claims.exp };
-    } catch {
-        // Certificats injoignables : on refuse plutôt que de faire confiance.
+    if (!jwt) {
+        await noterEchec(env, 'en-tête Access absent', request);
         return null;
     }
+    try {
+        const claims = await ACCESS_ADMIN.verifierJwt(jwt);
+        if (!claims) {
+            await noterEchec(env, 'jeton refusé', request);
+            return null;
+        }
+        return { login: claims.login, access: true, exp: claims.exp };
+    } catch (error) {
+        // Certificats injoignables : on refuse plutôt que de faire confiance.
+        await noterEchec(env, String(error).slice(0, 200), request);
+        return null;
+    }
+}
+
+// Journal minimal en KV : une seule clé, réécrite à chaque événement. Sert au
+// diagnostic sans accès aux journaux Cloudflare, et ne peut pas être absent —
+// son oubli faisait planter chaque écriture (erreur 1101).
+async function trace(env, etape, donnees) {
+    if (!env || !env.SESSION_STORE) return;
+    try {
+        await env.SESSION_STORE.put('diag:trace', JSON.stringify({
+            quand: new Date().toISOString(), etape, ...donnees,
+        }));
+    } catch {
+        // Une trace ratée ne doit jamais faire échouer l'action demandée.
+    }
+}
+
+// Trace courte en KV : permet de comprendre un refus d'authentification
+// sans avoir accès aux journaux du Worker.
+async function noterEchec(env, motif, request) {
+    if (!env || !env.SESSION_STORE) return;
+    const url = new URL(request.url);
+    await env.SESSION_STORE.put('diag:auth', JSON.stringify({
+        quand: new Date().toISOString(), motif, chemin: url.pathname,
+        methode: request.method, entete: request.headers.get('Cf-Access-Jwt-Assertion') ? 'présent' : 'absent',
+    }));
 }
 
 async function loadSession(env, request) {
     // Seule l'identité attestée par Cloudflare Access ouvre l'écriture. Les
     // anciens cookies de session GitHub sont volontairement ignorés : plus aucun
     // autre chemin ne permet de modifier le contenu.
-    return sessionAccess(request);
+    return sessionAccess(request, env);
 }
 
 // ---------- routes ----------
