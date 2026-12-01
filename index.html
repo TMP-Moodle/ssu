@@ -18,7 +18,9 @@
     (() => {
         // Les fichiers de données vivent sur le Worker : même contenu que la
         // version Cloudflare, servie ici depuis GitHub Pages.
-        const DATA_BASE = 'https://tmp-moodle.korch.app/';
+        // The review hostname must never read the live student dataset.
+        const DATA_BASE = location.hostname === 'tmpx.korch.app'
+            ? location.origin + '/' : 'https://tmp-moodle.korch.app/';
         let version = Date.now().toString(36);
         let checking = false;
         let refreshing = false;

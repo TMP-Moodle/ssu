@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-if ROOT.name != 'ssu' or not (ROOT / 'index.html').exists():
+if not (ROOT / 'index.html').is_file() or not (ROOT / 'sources-format.js').is_file():
     sys.exit('racine inattendue : %s' % ROOT)
 
 TEXTES = ('index.html', 'index.css', 'courses.js', 'textes.js', 'theme.js',
