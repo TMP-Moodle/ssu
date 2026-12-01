@@ -41,9 +41,10 @@ def scan(helper, pdf, links, cookie):
             is_video=links.panopto(url,cookie)
         except Exception:
             return Observation(id,'unconfirmed','other',title,accessible=False,confirmed=False)
-        # The Moodle ID proves identity, not a Panopto revision or actual playback.
-        return Observation(id,'classification-only','video' if is_video else 'other',title,
-                           accessible=False,confirmed=False)
+        # Observing a Panopto link on SSU confirms detection, not playback,
+        # a Panopto revision, or publication on the mirror.
+        return Observation(id,'ssu-link','video' if is_video else 'other',title,
+                           proof='Lien vidéo Panopto détecté sur SSU' if is_video else None)
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
         rows=list(pool.map(file,files.items()))+list(pool.map(link,found))
