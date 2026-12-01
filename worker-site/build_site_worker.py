@@ -122,6 +122,11 @@ export default {
 
 if __name__ == '__main__':
     fichiers, icones = lire()
+    if '--review' in sys.argv:
+        cible = "const DATA_BASE = location.hostname === 'tmpx.korch.app'\n            ? location.origin + '/' : 'https://tmp-moodle.korch.app/';"
+        if fichiers['index.html'].count(cible) != 1:
+            sys.exit('chargeur de recette inattendu')
+        fichiers['index.html'] = fichiers['index.html'].replace(cible, "const DATA_BASE = location.origin + '/';")
     texte = source(fichiers, icones)
     sortie = ROOT / 'worker-site' / 'site.js'
     sortie.write_text(texte, encoding='utf-8')
