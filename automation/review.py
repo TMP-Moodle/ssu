@@ -33,7 +33,6 @@ def publish_snapshot(ledger, dataset, textes, *, now=None, commit=None):
     candidate=copy.deepcopy(dataset); texts=copy.deepcopy(textes)
     plans=[]
     for c in courses(candidate):
-        r=c.get('ressources') or {}
         # A previous current link does not cover a new, distinct SSU version.
         missing={a['kind'] for a in status['pending'] if a['tmp_id']==c['id'] and a['kind'] in {'pdf','video'}}
         # The ledger only clears these after verification, not just because an old URL exists.
@@ -48,7 +47,7 @@ def publish_snapshot(ledger, dataset, textes, *, now=None, commit=None):
     detail='S3 / UE 2.5'
     if status['last_success_at'] is not None:
         t=datetime.fromtimestamp(status['last_success_at'], ZoneInfo('Europe/Paris'))
-        detail+=' · Dernier contrôle réussi : '+t.strftime('%d/%m/%Y à %Hh%M')
+        detail+=(' · Dernier relevé reçu : ' if status['unverifiable'] else ' · Dernier contrôle réussi : ')+t.strftime('%d/%m/%Y à %Hh%M')
     texts['messages'].update(disponibilite_icone=icon,disponibilite_titre=label,derniere_verification=detail)
     if commit is not None and candidate!=dataset:
         result=commit(dataset,candidate)
