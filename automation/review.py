@@ -9,8 +9,8 @@ from zoneinfo import ZoneInfo
 from ledger import Ledger, Observation
 
 LABELS = {'paused': ('⏸', 'Surveillance suspendue'), 'unavailable': ('⚠', 'Vérification indisponible'),
-          'stale': ('⚠', 'Vérification trop ancienne'), 'pending': ('⏳', 'Ressources en attente'),
-          'up_to_date': ('✓', 'TMP Moodle est à jour')}
+          'pending': ('⏳', 'TMP Moodle sera bientôt mis à jour.'),
+          'up_to_date': ('✓', 'TMP Moodle est à jour avec Moodle SSU')}
 
 
 def courses(data):
@@ -45,9 +45,15 @@ def publish_snapshot(ledger, dataset, textes, *, now=None, commit=None):
             plans.append((c['id'],plan))
     icon,label=LABELS[status['state']]
     detail='S3 / UE 2.5'
+    verification=None
     if status['last_success_at'] is not None:
         t=datetime.fromtimestamp(status['last_success_at'], ZoneInfo('Europe/Paris'))
+        verification={'date':t.strftime('%d/%m/%Y'),'heure':t.strftime('%-Hh%M')}
         detail+=(' · Dernier relevé reçu : ' if status['unverifiable'] else ' · Dernier contrôle réussi : ')+t.strftime('%d/%m/%Y à %Hh%M')
+    if status['state']=='pending':
+        detail='Moodle SSU est en avance sur TMP Moodle'
+    elif status['state']=='up_to_date':
+        detail='Dernière vérification le {date} à {heure}.'
     texts['messages'].update(disponibilite_icone=icon,disponibilite_titre=label,derniere_verification=detail)
     if commit is not None and candidate!=dataset:
         result=commit(dataset,candidate)
@@ -55,7 +61,7 @@ def publish_snapshot(ledger, dataset, textes, *, now=None, commit=None):
             raise RuntimeError('public snapshot did not match; no acknowledgement')
         for id,plan in plans:
             ledger.ack_info(id,plan.token,plan.value)
-    return {'sources':candidate,'textes':texts,'status':{'scope':detail.split(' · ')[0],
+    return {'sources':candidate,'textes':texts,'verification':verification,'status':{'scope':status['scope'],
             'state':status['state'],'last_success_at':status['last_success_at']}}
 
 

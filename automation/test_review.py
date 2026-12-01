@@ -34,6 +34,8 @@ class ReviewTest(unittest.TestCase):
             site=Site(); store=Storage(); texts={'messages':{}}
             snapshot=publish_snapshot(l,site.read(),texts,now=now,commit=site.compare_and_write)
             self.assertEqual(snapshot['status']['state'],'pending')
+            self.assertEqual(snapshot['textes']['messages']['disponibilite_titre'],'TMP Moodle sera bientôt mis à jour.')
+            self.assertEqual(snapshot['textes']['messages']['derniere_verification'],'Moodle SSU est en avance sur TMP Moodle')
             self.assertIn('Le PDF vient', str(site.read()))
             site.delay=True
             opts=dict(site=site,storage=store,transform=lambda b,n:b+n.encode(),validate=lambda d: json.dumps(d))
@@ -46,6 +48,11 @@ class ReviewTest(unittest.TestCase):
             self.assertIn('anti-r%C3%A9troviraux.pdf',row['link'])
             snapshot=publish_snapshot(l,site.read(),texts,now=now,commit=site.compare_and_write)
             self.assertEqual(snapshot['status']['state'],'up_to_date')
+            snapshot=publish_snapshot(l,site.read(),texts,now=now+86400)
+            self.assertEqual(snapshot['status']['state'],'up_to_date')
+            self.assertEqual(snapshot['textes']['messages']['disponibilite_titre'],'TMP Moodle est à jour avec Moodle SSU')
+            self.assertEqual(snapshot['textes']['messages']['derniere_verification'],'Dernière vérification le {date} à {heure}.')
+            self.assertEqual(snapshot['verification'],{'date':'01/01/1970','heure':'1h01'})
             self.assertIn('Info initiale',str(site.read())); self.assertNotIn('Le PDF vient',str(site.read()))
 
     def test_invalid_target_keeps_pending(self):

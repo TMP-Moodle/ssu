@@ -264,19 +264,17 @@ class Ledger:
             self._db.execute('UPDATE health SET paused=?, pause_reason=?',
                              (paused, reason if paused else None))
 
-    def status(self, *, now=None, max_age=1800):
+    def status(self, *, now=None):
         """Consistent read for the S3 / UE 2.5 banner and reports.
 
         Report confirmed non-PDF/video activities separately via resources().
         The status never describes the entire student site.
         """
-        when, age_limit = _time(now), _time(max_age)
-        if max_age is None or age_limit <= 0:
-            raise ValueError('max_age must be positive seconds')
+        when = _time(now)
         with self._transaction(write=False):
-            return self._status(self.resources(), when, age_limit)
+            return self._status(self.resources(), when)
 
-    def _status(self, resources, when, age_limit):
+    def _status(self, resources, when):
         health = self.health()
         active = [r for r in resources if r['present'] and (r['kind'] != 'other' or not r['confirmed'])]
         unverifiable = [r for r in active if not r['accessible'] or not r['confirmed']]
@@ -287,8 +285,6 @@ class Ledger:
             state = 'paused'
         elif age is None or age < 0 or health['last_error'] is not None or unverifiable:
             state = 'unavailable'
-        elif age > age_limit:
-            state = 'stale'
         elif pending:
             state = 'pending'
         else:
@@ -307,7 +303,7 @@ class Ledger:
                     and r['state'] not in _MANUAL and not _covered(r)
                     and (r['next_retry_at'] is None or r['next_retry_at'] <= when)]
 
-    def plan_info(self, tmp_id, current_info, *, missing_kinds, now=None, max_age=1800):
+    def plan_info(self, tmp_id, current_info, *, missing_kinds, now=None):
         """Plan (do not execute) a conditional Info write from fresh public read-back.
 
         missing_kinds must come from the caller's independent TMP field check.
@@ -320,11 +316,9 @@ class Ledger:
         kinds = frozenset(missing_kinds)
         if not kinds <= {'pdf', 'video'}:
             raise ValueError('missing_kinds must contain only pdf and/or video')
-        when, age_limit = _time(now), _time(max_age)
-        if max_age is None or age_limit <= 0:
-            raise ValueError('max_age must be positive seconds')
+        when = _time(now)
         with self._transaction():
-            health = self._status(self.resources(), when, age_limit)
+            health = self._status(self.resources(), when)
             desired = _ANNOUNCEMENTS.get(frozenset(
                 r['kind'] for r in health['pending']
                 if r['kind'] in kinds and r['tmp_id'] == tmp_id and not r['mapping_needs_review']
@@ -342,7 +336,7 @@ class Ledger:
                     self._db.execute('''UPDATE info_overlays SET conflict=1, token=NULL,
                         expected=NULL, target=NULL WHERE tmp_id=?''', (tmp_id,))
                     return InfoPlan('conflict')
-            if health['state'] in {'paused', 'stale', 'unavailable'}:
+            if health['state'] in {'paused', 'unavailable'}:
                 return InfoPlan('hold')
             if not row:
                 if desired is None or current_info == desired:

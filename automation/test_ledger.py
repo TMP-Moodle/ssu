@@ -184,7 +184,7 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(self.db.due(now=14), [])
         self.db.set_paused(False)
         self.db.observe([self.item()], complete=True, now=15)
-        self.assertEqual(self.db.status(now=26, max_age=10)['state'], 'stale')
+        self.assertEqual(self.db.status(now=36015)['state'], 'pending')
 
     def test_status_requires_current_publication_or_verified_official_cover(self):
         self.db.observe([self.item(usable=False)], complete=True, now=10)
