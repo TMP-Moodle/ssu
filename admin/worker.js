@@ -35,7 +35,6 @@ const json = (payload, status = 200, headers = {}) =>
 
 const b64urlEncode = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)))
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const b64urlDecode = value => Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 
 async function hmac(secret, data) {
     const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret),
@@ -49,34 +48,6 @@ async function signSession(payload, secret) {
     return `${body}.${signature}`;
 }
 
-async function readSession(request, secret) {
-    const cookie = request.headers.get('Cookie') || '';
-    const match = cookie.match(new RegExp(`${SESSION_COOKIE}=([^;]+)`));
-    if (!match) return null;
-    const [body, signature] = match[1].split('.');
-    if (!body || !signature) return null;
-    const expected = b64urlEncode(await hmac(secret, body));
-    if (expected !== signature) return null;
-    try {
-        const payload = JSON.parse(new TextDecoder().decode(b64urlDecode(body)));
-        if (!payload.exp || payload.exp < Date.now() / 1000) return null;
-        return payload;
-    } catch {
-        return null;
-    }
-}
-
-function decodeBase64Content(value) {
-    const binary = atob(String(value).replace(/\s/g, ''));
-    return new TextDecoder('utf-8').decode(Uint8Array.from(binary, c => c.charCodeAt(0)));
-}
-
-function encodeBase64Content(text) {
-    const bytes = new TextEncoder().encode(text);
-    let binary = '';
-    for (const byte of bytes) binary += String.fromCharCode(byte);
-    return btoa(binary);
-}
 
 function redirect(location, headers = {}) {
     return new Response(null, { status: 302, headers: { Location: location, ...headers } });
